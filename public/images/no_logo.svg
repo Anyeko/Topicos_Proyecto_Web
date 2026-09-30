@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+  <rect width="300" height="300" rx="16" fill="#e9ecef"/>
+  <rect x="75" y="85" width="150" height="110" rx="10" fill="none" stroke="#adb5bd" stroke-width="8"/>
+  <circle cx="115" cy="120" r="14" fill="#adb5bd"/>
+  <path d="M85 185 L135 140 L165 165 L190 145 L215 185 Z" fill="#adb5bd"/>
+  <text x="150" y="240" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#6c757d">Sin logo</text>
+</svg>

@@ -37,7 +37,7 @@ return [
     |
     */
 
-    'title' => 'AdminLTE 4',
+    'title' => 'RSU Reciclaje',
     'title_prefix' => '',
     'title_postfix' => '',
 
@@ -77,7 +77,7 @@ return [
     |
     */
 
-    'logo' => '<b>Admin</b>LTE',
+    'logo' => '<b>RSU</b> Reciclaje',
     'logo_img' => 'vendor/adminlte/dist/assets/img/AdminLTELogo.png',
     'logo_img_class' => 'brand-image opacity-75 shadow',
     'logo_img_xl' => null,
@@ -189,8 +189,8 @@ return [
     |
     */
 
-    'use_route_url' => false,
-    'dashboard_url' => 'home',
+    'use_route_url' => true,
+    'dashboard_url' => 'admin.index',
     'logout_url' => 'logout',
 
     // The HTTP method spoofed on the logout form. Set it to 'GET' when your
@@ -201,7 +201,7 @@ return [
     'register_url' => 'register',
     'password_reset_url' => 'password/reset',
     'password_email_url' => 'password/email',
-    'profile_url' => false,
+    'profile_url' => 'profile.show',
 
     /*
     |--------------------------------------------------------------------------
@@ -501,7 +501,7 @@ return [
 
     'layout_topnav' => null,
     'layout_fixed_sidebar' => true,
-    'layout_fixed_navbar' => null,
+    'layout_fixed_navbar' => true,
     'layout_fixed_footer' => null,
     'layout_compact' => false,
 
@@ -569,7 +569,7 @@ return [
     // Persist the collapsed state of the sidebar on the browser, so it
     // survives a page load (the AdminLTE push menu plugin takes care of it).
 
-    'sidebar_collapse_remember' => false,
+    'sidebar_collapse_remember' => true,
 
     // The breakpoint where the sidebar turns into an overlay. AdminLTE only
     // provides the 'sm', 'md', 'lg', 'xl' and 'xxl' stylesheets, so any other
@@ -766,11 +766,6 @@ return [
     'menu' => [
         // Navbar items:
         [
-            'type' => 'navbar-search',
-            'text' => 'search',
-            'topnav_right' => true,
-        ],
-        [
             'type' => 'darkmode-widget',
             'topnav_right' => true,
         ],
@@ -782,84 +777,55 @@ return [
         // Sidebar items:
         [
             'type' => 'sidebar-menu-search',
-            'text' => 'search',
+            'text' => 'Buscar',
         ],
         [
-            'text' => 'blog',
-            'url' => 'admin/blog',
-            'can' => 'manage-blog',
+            'text' => 'Inicio',
+            'route' => 'admin.index',
+            'icon' => 'bi bi-speedometer2',
+        ],
+        ['header' => 'GESTIÓN DE VEHÍCULOS'],
+        [
+            'text' => 'Marcas',
+            'route' => 'admin.brands.index',
+            'icon' => 'bi bi-c-circle',
         ],
         [
-            'text' => 'pages',
-            'url' => 'admin/pages',
-            'icon' => 'bi bi-file-earmark',
-            'label' => 4,
-            'label_color' => 'success',
-        ],
-        ['header' => 'account_settings'],
-        [
-            'text' => 'profile',
-            'url' => 'admin/settings',
-            'icon' => 'bi bi-person',
+            'text' => 'Modelos',
+            'route' => 'admin.brandmodels.index',
+            'icon' => 'bi bi-truck-front',
         ],
         [
-            'text' => 'change_password',
-            'url' => 'admin/settings',
-            'icon' => 'bi bi-lock',
+            'text' => 'Tipos',
+            'route' => 'admin.vehicletypes.index',
+            'icon' => 'bi bi-truck-flatbed',
         ],
         [
-            'text' => 'multilevel',
-            'icon' => 'bi bi-share',
-            'submenu' => [
-                [
-                    'text' => 'level_one',
-                    'url' => '#',
-                ],
-                [
-                    'text' => 'level_one',
-                    'url' => '#',
-                    'submenu' => [
-                        [
-                            'text' => 'level_two',
-                            'url' => '#',
-                        ],
-                        [
-                            'text' => 'level_two',
-                            'url' => '#',
-                            'submenu' => [
-                                [
-                                    'text' => 'level_three',
-                                    'url' => '#',
-                                ],
-                                [
-                                    'text' => 'level_three',
-                                    'url' => '#',
-                                ],
-                            ],
-                        ],
-                    ],
-                ],
-                [
-                    'text' => 'level_one',
-                    'url' => '#',
-                ],
-            ],
-        ],
-        ['header' => 'labels'],
-        [
-            'text' => 'important',
-            'icon_color' => 'danger',
-            'url' => '#',
+            'text' => 'Colores',
+            'route' => 'admin.vehiclecolors.index',
+            'icon' => 'bi bi-palette',
         ],
         [
-            'text' => 'warning',
-            'icon_color' => 'warning',
-            'url' => '#',
+            'text' => 'Vehículos',
+            'route' => 'admin.vehicles.index',
+            'icon' => 'bi bi-truck',
+        ],
+        ['header' => 'GESTIÓN DE PERSONAL'],
+        [
+            'text' => 'Personal',
+            'route' => 'admin.personnel.index',
+            'icon' => 'bi bi-people',
         ],
         [
-            'text' => 'information',
-            'icon_color' => 'info',
-            'url' => '#',
+            'text' => 'Funciones',
+            'route' => 'admin.usertypes.index',
+            'icon' => 'bi bi-person-badge',
+        ],
+        ['header' => 'PROGRAMACIÓN'],
+        [
+            'text' => 'Turnos',
+            'route' => 'admin.schedules.index',
+            'icon' => 'bi bi-clock',
         ],
     ],
 
@@ -898,6 +864,16 @@ return [
     */
 
     'plugins' => [
+        'Jquery' => [
+            'active' => true,
+            'files' => [
+                [
+                    'type' => 'js',
+                    'asset' => false,
+                    'location' => '//code.jquery.com/jquery-3.7.1.min.js',
+                ],
+            ],
+        ],
         'Datatables' => [
             'active' => false,
             'files' => [
@@ -1078,7 +1054,7 @@ return [
             ],
         ],
         'Sweetalert2' => [
-            'active' => false,
+            'active' => true,
             'files' => [
                 [
                     'type' => 'js',

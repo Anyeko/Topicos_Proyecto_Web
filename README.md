@@ -1,59 +1,69 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# RSU Reciclaje
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplicación web (y API para la futura app móvil) del proyecto de reciclaje del área de RSU de la Escuela de
+Ingeniería de Sistemas y Computación de la USAT, orientada a la gestión de residuos sólidos de la
+Municipalidad Distrital de José Leonardo Ortiz.
 
-## About Laravel
+Stack: Laravel 12 · Jetstream · AdminLTE 4 (Bootstrap 5) · Yajra DataTables · jQuery · SweetAlert2 · MySQL.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Puesta en marcha
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+1. Encender **MySQL** en XAMPP y crear la base de datos:
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+   ```sql
+   CREATE DATABASE rsu_reciclaje CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
 
-## Learning Laravel
+2. Instalar dependencias y preparar el entorno:
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+   ```bash
+   composer install
+   cp .env.example .env
+   php artisan key:generate
+   ```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+   En `.env` configurar `DB_CONNECTION=mysql` y `DB_DATABASE=rsu_reciclaje`, y definir `ADMIN_EMAIL` y
+   `ADMIN_PASSWORD` (cuenta con la que se ingresa al panel).
 
-## Laravel Sponsors
+3. Migrar, sembrar datos iniciales y enlazar el almacenamiento de imágenes:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+   ```bash
+   php artisan migrate --seed
+   php artisan storage:link
+   ```
 
-### Premium Partners
+4. Levantar el servidor (`php artisan serve`) e ingresar a `http://localhost:8000/admin`.
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+En el entorno `local` el seeder también carga datos de ejemplo (personal y vehículos ficticios).
 
-## Contributing
+Pruebas: `php artisan test` (usan SQLite en memoria).
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Avance actual (Fase 1)
 
-## Code of Conduct
+| Módulo | Contenido |
+|---|---|
+| Gestión de vehículos | CRUD de marcas (con logo), modelos, tipos, colores (código RGB) y vehículos. Placa `XXXXXX`, `XX-XXXX` o `XXX-XXX` y única; año válido; código único; galería de imágenes con imagen de perfil |
+| Gestión de personal | CRUD de personal (DNI de 8 dígitos, licencia obligatoria para conductores, correo, foto, clave de marcación) y de funciones. "Conductor" y "Ayudante" son predefinidas y no se pueden eliminar |
+| Programación | CRUD de turnos (nombre, hora de inicio y fin; se admiten turnos que cruzan la medianoche) |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Los CRUD siguen el patrón del proyecto de referencia: listado con DataTables (server-side), formularios en
+modal cargados por AJAX y confirmaciones con SweetAlert2. Las rutas `admin/*` requieren sesión iniciada.
 
-## Security Vulnerabilities
+Convenciones:
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+- Los nombres de tablas siguen el diagrama de referencia (`brandmodels`, `vehicletypes`, `vehicleimages`, `usertypes`, ...).
+- **Personal = `users` con una función asignada** (`usertype_id`). Un usuario sin función es una cuenta de sistema
+  (administrador) y no aparece en el listado de personal.
+- Estados de vehículo: `1` disponible, `2` en mantenimiento, `0` inactivo.
 
-## License
+## Hoja de ruta
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+1. **Personal avanzado y zonas**: contratos (nombrado, permanente, eventual de ~2 meses y medio), vacaciones
+   (máx. 30 días/año), marcación de asistencia con DNI y clave, ubigeo (departamentos, provincias, distritos),
+   zonas con perímetro, sectores y rutas (Leaflet + OpenStreetMap).
+2. **Programación**: alta individual y masiva, validaciones (personal contratado, sin vacaciones, sin cruces de
+   turno/vehículo/personal), precarga por zona, inicio del recorrido, reemplazo por personal y vehículos retén.
+3. **API móvil** (`routes/api.php`, Laravel Sanctum) y **app móvil** con React Native + Expo: perfil de personal
+   (asistencia, programación del día, recorrido, GPS, compactadas) y perfil ciudadano (horario y ubicación del
+   camión por sector).
+4. **Integraciones**: servicio de personal de la municipalidad (consulta por DNI) y biométrico.

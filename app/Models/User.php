@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -29,8 +30,13 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
+        'dni',
+        'birthdate',
+        'license',
+        'address',
         'email',
         'password',
+        'usertype_id',
     ];
 
     /**
@@ -63,7 +69,21 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'birthdate' => 'date',
             'password' => 'hashed',
         ];
+    }
+
+    /** Función del personal (conductor, ayudante, ...). Nulo en cuentas de sistema. */
+    public function usertype(): BelongsTo
+    {
+        return $this->belongsTo(UserType::class, 'usertype_id');
+    }
+
+    public function getPhotoUrlAttribute(): string
+    {
+        return $this->profile_photo_path
+            ? asset('storage/' . $this->profile_photo_path)
+            : asset('images/no_user.svg');
     }
 }
