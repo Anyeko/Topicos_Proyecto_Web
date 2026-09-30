@@ -2,6 +2,7 @@
 
 return [
     'accepted' => 'Debe aceptar :attribute.',
+    'after_or_equal' => ':Attribute debe ser una fecha posterior o igual a :date.',
     'array' => ':Attribute debe ser una lista.',
     'before_or_equal' => 'El campo :attribute debe ser una fecha anterior o igual a :date.',
     'between' => [
@@ -82,5 +83,13 @@ return [
         'photo' => 'foto',
         'time_start' => 'hora de inicio',
         'time_end' => 'hora de fin',
+        'user_id' => 'personal',
+        'type' => 'tipo de contrato',
+        'start_date' => 'fecha de inicio',
+        'end_date' => 'fecha de fin',
+        'notes' => 'observaciones',
+        'date' => 'fecha',
+        'check_in' => 'hora de entrada',
+        'check_out' => 'hora de salida',
     ],
 ];

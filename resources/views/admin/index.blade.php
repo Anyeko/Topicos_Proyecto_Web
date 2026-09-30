@@ -14,9 +14,10 @@
             ['label' => 'Vehículos', 'value' => $vehicles, 'icon' => 'bi-truck', 'color' => 'primary', 'route' => 'admin.vehicles.index'],
             ['label' => 'Vehículos disponibles', 'value' => $available, 'icon' => 'bi-check2-circle', 'color' => 'success', 'route' => 'admin.vehicles.index'],
             ['label' => 'Personal', 'value' => $personnel, 'icon' => 'bi-people', 'color' => 'info', 'route' => 'admin.personnel.index'],
+            ['label' => 'Con asistencia hoy', 'value' => $presentToday . ' / ' . $personnel, 'icon' => 'bi-calendar-check', 'color' => 'secondary', 'route' => 'admin.attendances.index'],
             ['label' => 'Turnos', 'value' => $schedules, 'icon' => 'bi-clock', 'color' => 'warning', 'route' => 'admin.schedules.index'],
         ] as $box)
-            <div class="col-md-6 col-xl-3 mb-3">
+            <div class="col-md-6 col-xl mb-3">
                 <a href="{{ route($box['route']) }}" class="text-decoration-none">
                     <div class="card text-bg-{{ $box['color'] }} h-100 mb-0">
                         <div class="card-body d-flex justify-content-between align-items-center">

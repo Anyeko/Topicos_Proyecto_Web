@@ -821,6 +821,27 @@ return [
             'route' => 'admin.usertypes.index',
             'icon' => 'bi bi-person-badge',
         ],
+        [
+            'text' => 'Contratos',
+            'route' => 'admin.contracts.index',
+            'icon' => 'bi bi-file-earmark-text',
+        ],
+        [
+            'text' => 'Vacaciones',
+            'route' => 'admin.vacations.index',
+            'icon' => 'bi bi-umbrella',
+        ],
+        [
+            'text' => 'Asistencias',
+            'route' => 'admin.attendances.index',
+            'icon' => 'bi bi-calendar-check',
+        ],
+        [
+            'text' => 'Marcación (pública)',
+            'route' => 'attendance.mark',
+            'icon' => 'bi bi-fingerprint',
+            'target' => '_blank',
+        ],
         ['header' => 'PROGRAMACIÓN'],
         [
             'text' => 'Turnos',
