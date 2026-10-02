@@ -35,27 +35,31 @@ class DemoDataSeeder extends Seeder
             ]);
         }
 
-        $compactor = VehicleType::where('name', 'Compactadora')->value('id');
         $white = VehicleColor::where('name', 'Blanco')->value('id');
+        $grey = VehicleColor::where('name', 'Gris')->value('id');
 
+        // código, placa, nombre, año, modelo (código), tipo, color, carga (Tn), combustible (L), compactación (Tn), personas
         foreach ([
-            ['COMP-01', 'ABC-123', 'Volvo', 'FM', 2021],
-            ['COMP-02', 'BCD-234', 'Mack', 'Granite', 2020],
-            ['COMP-03', 'CDE-345', 'Hino', '500 Series', 2022],
-        ] as [$code, $plate, $brandName, $modelName, $year]) {
-            $model = BrandModel::where('name', $modelName)->whereHas('brand', fn ($q) => $q->where('name', $brandName))->first();
+            ['VEH-001', 'CLO-008', 'Vehículo 01', 2020, 'ATEGO-Toy', 'Volquete', $white, 11860, 250, 0, 3],
+            ['VEH-002', 'CLO-002', 'Vehículo 02', 2020, 'AXOR-Toy', 'Volquete', $white, 8727, 220, 0, 3],
+            ['VEH-003', 'CLO-004', 'Vehículo 03', 2022, 'ATEGO-Toy', 'Camión Recolector', $grey, 8037, 240, 180, 4],
+            ['VEH-004', 'CLO-007', 'Vehículo 04', 2019, 'ATEGO-Hyu', 'Camión Recolector', $white, 14213, 260, 200, 4],
+        ] as [$code, $plate, $name, $year, $modelCode, $type, $color, $load, $fuel, $compaction, $people]) {
+            $model = BrandModel::where('code', $modelCode)->firstOrFail();
 
             Vehicle::updateOrCreate(['code' => $code], [
-                'name' => 'Compactadora ' . substr($code, -2),
+                'name' => $name,
                 'plate' => $plate,
                 'year' => $year,
-                'occupant_capacity' => 3,
-                'load_capacity' => 10,
+                'occupant_capacity' => $people,
+                'load_capacity' => $load,
+                'fuel_capacity' => $fuel,
+                'compaction_capacity' => $compaction,
                 'status' => Vehicle::STATUS_AVAILABLE,
                 'brand_id' => $model->brand_id,
                 'model_id' => $model->id,
-                'type_id' => $compactor,
-                'color_id' => $white,
+                'type_id' => VehicleType::where('name', $type)->value('id'),
+                'color_id' => $color,
             ]);
         }
     }

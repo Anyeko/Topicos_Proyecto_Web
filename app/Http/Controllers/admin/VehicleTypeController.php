@@ -16,8 +16,7 @@ class VehicleTypeController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $table = DataTables::of(VehicleType::query())
-                ->editColumn('created_at', fn (VehicleType $type) => $type->created_at?->format('d/m/Y H:i'));
+            $table = DataTables::of(VehicleType::query());
 
             return $this->withActionColumns($table, 'admin.vehicletypes')->make(true);
         }

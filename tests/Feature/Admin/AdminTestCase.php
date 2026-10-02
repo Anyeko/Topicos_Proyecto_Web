@@ -28,7 +28,7 @@ abstract class AdminTestCase extends TestCase
     protected function vehicleData(array $overrides = []): array
     {
         $brand = Brand::firstOrCreate(['name' => 'Volvo']);
-        $model = BrandModel::firstOrCreate(['brand_id' => $brand->id, 'name' => 'FM']);
+        $model = BrandModel::firstOrCreate(['brand_id' => $brand->id, 'name' => 'FM'], ['code' => 'FM-Vol']);
 
         return array_merge([
             'name' => 'Compactadora 01',
@@ -37,6 +37,8 @@ abstract class AdminTestCase extends TestCase
             'year' => 2021,
             'occupant_capacity' => 3,
             'load_capacity' => 10,
+            'fuel_capacity' => 250,
+            'compaction_capacity' => 180,
             'status' => Vehicle::STATUS_AVAILABLE,
             'brand_id' => $brand->id,
             'model_id' => $model->id,

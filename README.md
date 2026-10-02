@@ -32,22 +32,42 @@ Stack: Laravel 12 · Jetstream · AdminLTE 4 (Bootstrap 5) · Yajra DataTables �
    php artisan storage:link
    ```
 
-4. Levantar el servidor (`php artisan serve`) e ingresar a `http://localhost:8000/admin`.
+4. Compilar los estilos de las pantallas de acceso (Jetstream); sin este paso el login falla con "Vite manifest not found":
+
+   ```bash
+   npm install
+   npm run build
+   ```
+
+5. Levantar el servidor (`php artisan serve`) e ingresar a `http://localhost:8000/admin`.
 
 En el entorno `local` el seeder también carga datos de ejemplo (personal y vehículos ficticios).
 
+### Logos e imágenes institucionales
+
+Se leen de `public/images/` si existen; si no, se usa un logo de respaldo (`logo-placeholder.svg`) y un ícono:
+
+| Archivo | Uso |
+|---|---|
+| `logo-municipalidad.png` | Login y menú lateral (idealmente PNG con fondo transparente, ≥ 600 px de ancho) |
+| `escudo-municipalidad.png` | Menú lateral colapsado (solo el escudo) |
+| `edificio-municipal.jpg` | Foto de la pantalla de bienvenida |
+
 Pruebas: `php artisan test` (usan SQLite en memoria).
 
-## Avance actual (Fase 1)
+## Avance actual (Fase 1 · Avance 01 del curso)
 
 | Módulo | Contenido |
 |---|---|
-| Gestión de vehículos | CRUD de marcas (con logo), modelos, tipos, colores (código RGB) y vehículos. Placa `XXXXXX`, `XX-XXXX` o `XXX-XXX` y única; año válido; código único; galería de imágenes con imagen de perfil |
+| Acceso y bienvenida | Ingreso a pantalla dividida (foto institucional y formulario), inicio con saludo, resumen de la flota y accesos a cada módulo; menú lateral claro organizado en secciones |
+| Gestión de vehículos | CRUD de colores (selector de color con vista previa), marcas (con logo), modelos (código obligatorio y único), tipos y vehículos. Placa `XXXXXX`, `XX-XXXX` o `XXX-XXX` y única; año válido; código único; capacidades de carga (Tn), combustible (L), compactación (Tn) y personas |
+| Fotos de vehículos | Galería en un panel lateral: foto principal en grande, miniaturas, ficha para agregar y arrastre sobre todo el panel (JPEG, PNG, JPG, GIF; máx. 2 MB c/u, hasta 10 por guardado); estrella para elegir la principal y papelera para eliminar; los cambios se aplican al pulsar *Guardar cambios* |
 | Gestión de personal | CRUD de personal (DNI de 8 dígitos, licencia obligatoria para conductores, correo, foto, clave de marcación) y de funciones. "Conductor" y "Ayudante" son predefinidas y no se pueden eliminar |
 | Programación | CRUD de turnos (nombre, hora de inicio y fin; se admiten turnos que cruzan la medianoche) |
 
-Los CRUD siguen el patrón del proyecto de referencia: listado con DataTables (server-side), formularios en
-modal cargados por AJAX y confirmaciones con SweetAlert2. Las rutas `admin/*` requieren sesión iniciada.
+Los CRUD siguen el patrón del proyecto de referencia (listado con DataTables server-side, formularios cargados por AJAX y
+confirmaciones con SweetAlert2), con un diseño propio: formularios en un panel lateral y tablas limpias; el tema está en
+`public/css/rsu-theme.css`. Las rutas `admin/*` requieren sesión iniciada.
 
 Convenciones:
 

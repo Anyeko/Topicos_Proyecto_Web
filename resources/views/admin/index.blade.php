@@ -1,34 +1,64 @@
 @extends('adminlte::page')
 
-@section('title', 'Inicio | RSU Reciclaje')
+@section('title', 'Inicio | Sistema RSU')
 
-@section('content_header')
-    <h1>Proyecto RSU Reciclaje</h1>
-@stop
+@php
+    // Foto institucional: se muestra completa si existe public/images/edificio-municipal.jpg.
+    $photo = file_exists(public_path('images/edificio-municipal.jpg')) ? asset('images/edificio-municipal.jpg') : null;
+
+    $hour = (int) now()->format('G');
+    $greeting = $hour < 12 ? 'Buenos días' : ($hour < 19 ? 'Buenas tardes' : 'Buenas noches');
+    $firstName = \Illuminate\Support\Str::of(auth()->user()->name)->before(' ');
+
+    $sections = [
+        'Flota' => [
+            ['icon' => 'bi-truck', 'name' => 'Vehículos', 'desc' => 'Unidades, capacidades y fotos', 'route' => 'admin.vehicles.index'],
+            ['icon' => 'bi-diagram-3', 'name' => 'Tipos de vehículo', 'desc' => 'Clasificación de la flota', 'route' => 'admin.vehicletypes.index'],
+            ['icon' => 'bi-patch-check', 'name' => 'Marcas', 'desc' => 'Fabricantes y sus logos', 'route' => 'admin.brands.index'],
+            ['icon' => 'bi-boxes', 'name' => 'Modelos', 'desc' => 'Versiones por marca', 'route' => 'admin.brandmodels.index'],
+            ['icon' => 'bi-palette2', 'name' => 'Colores', 'desc' => 'Paleta de la flota', 'route' => 'admin.vehiclecolors.index'],
+        ],
+        'Personal' => [
+            ['icon' => 'bi-person-vcard', 'name' => 'Personal', 'desc' => 'Conductores y ayudantes', 'route' => 'admin.personnel.index'],
+            ['icon' => 'bi-person-gear', 'name' => 'Funciones', 'desc' => 'Roles del servicio', 'route' => 'admin.usertypes.index'],
+        ],
+        'Operación' => [
+            ['icon' => 'bi-clock-history', 'name' => 'Turnos', 'desc' => 'Horarios de recolección', 'route' => 'admin.schedules.index'],
+        ],
+    ];
+@endphp
 
 @section('content')
-    <p class="text-muted">Gestión de residuos sólidos: vehículos, personal y programación de recolección.</p>
+    <div class="home-top">
+        <figure class="home-photo">
+            @if ($photo)
+                <img src="{{ $photo }}" alt="Palacio municipal de José Leonardo Ortiz">
+            @else
+                <div class="home-photo-empty"><i class="bi bi-building"></i></div>
+            @endif
+            <figcaption>Municipalidad Distrital de José Leonardo Ortiz</figcaption>
+        </figure>
 
-    <div class="row">
-        @foreach ([
-            ['label' => 'Vehículos', 'value' => $vehicles, 'icon' => 'bi-truck', 'color' => 'primary', 'route' => 'admin.vehicles.index'],
-            ['label' => 'Vehículos disponibles', 'value' => $available, 'icon' => 'bi-check2-circle', 'color' => 'success', 'route' => 'admin.vehicles.index'],
-            ['label' => 'Personal', 'value' => $personnel, 'icon' => 'bi-people', 'color' => 'info', 'route' => 'admin.personnel.index'],
-            ['label' => 'Turnos', 'value' => $schedules, 'icon' => 'bi-clock', 'color' => 'warning', 'route' => 'admin.schedules.index'],
-        ] as $box)
-            <div class="col-md-6 col-xl-3 mb-3">
-                <a href="{{ route($box['route']) }}" class="text-decoration-none">
-                    <div class="card text-bg-{{ $box['color'] }} h-100 mb-0">
-                        <div class="card-body d-flex justify-content-between align-items-center">
-                            <div>
-                                <div class="fs-1 fw-bold lh-1">{{ $box['value'] }}</div>
-                                <div class="mt-2">{{ $box['label'] }}</div>
-                            </div>
-                            <i class="bi {{ $box['icon'] }}" style="font-size:3rem; opacity:.5"></i>
-                        </div>
-                    </div>
-                </a>
-            </div>
-        @endforeach
+        <div class="home-welcome">
+            <p class="home-date">{{ now()->translatedFormat('l j \d\e F, Y') }}</p>
+            <h1>{{ $greeting }}, {{ $firstName }}</h1>
+            <p class="home-lead">Elija un módulo para continuar con la gestión del servicio de recolección de residuos sólidos.</p>
+        </div>
     </div>
+
+    @foreach ($sections as $title => $modules)
+        <h3 class="section-title">{{ $title }}</h3>
+        <div class="module-grid">
+            @foreach ($modules as $module)
+                <a href="{{ route($module['route']) }}" class="module-card">
+                    <span class="module-icon"><i class="bi {{ $module['icon'] }}"></i></span>
+                    <span>
+                        <span class="module-name">{{ $module['name'] }}</span>
+                        <span class="module-desc">{{ $module['desc'] }}</span>
+                    </span>
+                    <i class="bi bi-arrow-right module-go"></i>
+                </a>
+            @endforeach
+        </div>
+    @endforeach
 @stop

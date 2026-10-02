@@ -1,4 +1,6 @@
 {!! Form::open(['route' => 'admin.vehiclecolors.store']) !!}
-@include('admin.vehiclecolors.template.form')
-@include('admin.partials.form-buttons', ['label' => 'Registrar', 'icon' => 'bi-floppy-fill'])
+<div class="drawer-fields">
+    @include('admin.vehiclecolors.template.form')
+</div>
+@include('admin.partials.form-buttons')
 {!! Form::close() !!}

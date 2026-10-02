@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers\admin\Concerns;
 
+use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
 use Yajra\DataTables\DataTableAbstract;
 
 /**
@@ -42,25 +44,53 @@ trait RespondsToCrud
     }
 
     /**
-     * Agrega las columnas "edit" y "delete" a una tabla DataTables.
+     * Agrega a una tabla DataTables la columna "actions" (editar, eliminar y botones extra)
+     * y da formato de dos líneas (fecha y hora) a "created_at" y "updated_at".
      *
      * @param  string  $routeName  Prefijo de ruta, p. ej. "admin.brands"
      * @param  array<int, string>  $rawColumns  Otras columnas que devuelven HTML
+     * @param  Closure|null  $extraButtons  fn ($row): string con botones adicionales (p. ej. imágenes)
+     * @param  Closure|null  $canDelete  fn ($row): bool; si es falso se muestra un botón bloqueado
      */
-    protected function withActionColumns(DataTableAbstract $table, string $routeName, array $rawColumns = []): DataTableAbstract
-    {
+    protected function withActionColumns(
+        DataTableAbstract $table,
+        string $routeName,
+        array $rawColumns = [],
+        ?Closure $extraButtons = null,
+        ?Closure $canDelete = null,
+    ): DataTableAbstract {
         return $table
-            ->addColumn('edit', fn ($row) => '<button type="button" class="btn btn-sm btn-primary btnEditar" data-id="' . $row->id . '">'
-                . '<i class="bi bi-pencil-square"></i></button>')
-            ->addColumn('delete', fn ($row) => $this->deleteForm(route($routeName . '.destroy', $row->id)))
-            ->rawColumns(array_merge(['edit', 'delete'], $rawColumns));
+            ->editColumn('created_at', fn ($row) => $this->dateCell($row->created_at))
+            ->editColumn('updated_at', fn ($row) => $this->dateCell($row->updated_at))
+            ->addColumn('actions', function ($row) use ($routeName, $extraButtons, $canDelete) {
+                $delete = $canDelete === null || $canDelete($row)
+                    ? $this->deleteForm(route($routeName . '.destroy', $row->id))
+                    : '<span class="btn-icon btn-icon-locked" title="Registro predefinido: no se puede eliminar">'
+                        . '<i class="bi bi-lock"></i></span>';
+
+                return '<div class="actions">'
+                    . '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $row->id . '" title="Editar">'
+                    . '<i class="bi bi-pencil"></i></button>'
+                    . ($extraButtons ? $extraButtons($row) : '')
+                    . $delete
+                    . '</div>';
+            })
+            ->rawColumns(array_merge(['actions', 'created_at', 'updated_at'], $rawColumns));
+    }
+
+    /** Fecha legible en una sola línea, con la hora atenuada (01 oct 2026 · 21:39). */
+    protected function dateCell(?Carbon $date): string
+    {
+        return $date
+            ? '<span class="when">' . e($date->translatedFormat('d M Y')) . ' <small>· ' . $date->format('H:i') . '</small></span>'
+            : '—';
     }
 
     /** Formulario con el botón de eliminar; el JS del listado lo intercepta (clase "frmEliminar"). */
     protected function deleteForm(string $url): string
     {
-        return '<form action="' . $url . '" method="POST" class="frmEliminar">'
+        return '<form action="' . $url . '" method="POST" class="frmEliminar d-inline">'
             . csrf_field() . method_field('DELETE')
-            . '<button type="submit" class="btn btn-sm btn-danger"><i class="bi bi-trash3-fill"></i></button></form>';
+            . '<button type="submit" class="btn-icon btn-icon-delete" title="Eliminar"><i class="bi bi-trash3"></i></button></form>';
     }
 }

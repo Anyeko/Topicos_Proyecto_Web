@@ -1,47 +1,50 @@
 @extends('adminlte::page')
 
-@section('title', 'Marcas | RSU Reciclaje')
+@section('title', 'Marcas | Sistema RSU')
 
 @section('plugins.Datatables', true)
 
-@section('content_header')
-    <h1>Marcas</h1>
-@stop
-
 @section('content')
+    @include('admin.partials.list-header', [
+        'eyebrow' => 'Flota',
+        'title' => 'Marcas',
+        'lead' => 'Fabricantes de los vehículos y la maquinaria del servicio.',
+        'button' => 'Agregar marca',
+    ])
+
     <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h4 class="card-title m-0">Listado de marcas</h4>
-            <button type="button" class="btn btn-success" id="btnNuevo">
-                <i class="bi bi-cloud-plus"></i> Nueva Marca
-            </button>
-        </div>
         <div class="card-body">
-            <table id="DataTable" class="table table-striped table-hover w-100">
+            <table id="DataTable" class="table w-100">
                 <thead>
                     <tr>
                         <th>Logo</th>
                         <th>Nombre</th>
                         <th>Descripción</th>
-                        <th>Creación</th>
-                        <th>Actualización</th>
-                        <th width="20">Edit</th>
-                        <th width="20">Elim</th>
+                        <th>Registrada</th>
+                        <th>Modificada</th>
+                        <th width="110"></th>
                     </tr>
                 </thead>
             </table>
         </div>
     </div>
 
-    @include('admin.partials.crud-modal')
+    @include('admin.partials.crud-drawer', ['size' => 'drawer-lg'])
 @stop
 
 @section('js')
     @include('admin.partials.crud-scripts', [
         'routeName' => 'admin.brands',
-        'titleNew' => 'Nueva Marca',
-        'titleEdit' => 'Editar Marca',
-        'columns' => ['~logo', 'name', 'description', 'created_at', 'updated_at', '~edit', '~delete'],
+        'icon' => 'bi-patch-check',
+        'titleNew' => 'Agregar marca',
+        'titleEdit' => 'Editar marca',
+        'columns' => [
+            '~logo',
+            'name',
+            'description',
+            'created_at',
+            'updated_at',
+            '~actions',
+        ],
         'order' => [[1, 'asc']],
-    ])
-@stop
+    ])@stop

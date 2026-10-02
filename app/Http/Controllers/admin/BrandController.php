@@ -18,9 +18,7 @@ class BrandController extends Controller
     {
         if ($request->ajax()) {
             $table = DataTables::of(Brand::query())
-                ->addColumn('logo', fn (Brand $brand) => '<img src="' . e($brand->logo_url) . '" style="width:60px; height:50px; object-fit:contain">')
-                ->editColumn('created_at', fn (Brand $brand) => $brand->created_at?->format('d/m/Y H:i'))
-                ->editColumn('updated_at', fn (Brand $brand) => $brand->updated_at?->format('d/m/Y H:i'));
+                ->addColumn('logo', fn (Brand $brand) => '<img src="' . e($brand->logo_url) . '" class="brand-thumb" alt="' . e($brand->name) . '">');
 
             return $this->withActionColumns($table, 'admin.brands', ['logo'])->make(true);
         }

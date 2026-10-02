@@ -1,27 +1,33 @@
 {{--
-    JS común de los listados CRUD (DataTables server-side + modal AJAX + SweetAlert2).
+    JS común de los listados CRUD (DataTables server-side + panel lateral AJAX + SweetAlert2).
 
     Variables:
       $routeName  Prefijo de ruta, p. ej. "admin.brands"
-      $titleNew   Título del modal al crear
-      $titleEdit  Título del modal al editar
+      $icon       Ícono (Bootstrap Icons) del panel, p. ej. "bi-palette2"
+      $titleNew   Título del panel al agregar
+      $titleEdit  Título del panel al editar
       $columns    Columnas DataTables: "nombre" (ordenable y buscable), "~nombre" (calculada: no ordena ni busca)
                   o un arreglo completo de opciones DataTables
       $order      Orden inicial, p. ej. [[1, 'asc']]
 --}}
 <script>
     $(function () {
-        const modalEl = document.getElementById('formModal');
-        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        const drawerEl = document.getElementById('formDrawer');
+        const drawer = bootstrap.Offcanvas.getOrCreateInstance(drawerEl);
         const editUrl = @json(route($routeName . '.edit', '__ID__'));
+
+        // Las columnas van alineadas a la izquierda; la de acciones, a la derecha.
+        function columnClass(data) {
+            return data === 'actions' ? 'align-middle actions-cell' : 'align-middle' + (data === 'name' ? ' fw-semibold' : '');
+        }
 
         const columns = @json($columns).map(function (column) {
             if (typeof column !== 'string') {
-                return column;
+                return Object.assign({ className: columnClass(column.data) }, column);
             }
             return column.startsWith('~')
-                ? { data: column.slice(1), orderable: false, searchable: false }
-                : { data: column, name: column };
+                ? { data: column.slice(1), orderable: false, searchable: false, className: columnClass(column.slice(1)) }
+                : { data: column, name: column, className: columnClass(column) };
         });
 
         const table = $('#DataTable').DataTable({
@@ -42,15 +48,21 @@
 
         function showError(xhr, fallback) {
             Swal.fire({
-                title: 'Ocurrió un error',
+                title: 'No se pudo completar la acción',
                 text: xhr.responseJSON?.message ?? fallback,
-                icon: 'error'
+                icon: 'error',
+                confirmButtonText: 'Entendido',
+                confirmButtonColor: '#0372ae'
             });
         }
         window.crudShowError = showError;
 
+        // Aviso breve en una esquina, sin interrumpir el trabajo.
         function showSuccess(message) {
-            Swal.fire({ title: 'Proceso exitoso', text: message, icon: 'success', timer: 2500, timerProgressBar: true });
+            Swal.fire({
+                toast: true, position: 'top-end', icon: 'success', title: message,
+                showConfirmButton: false, timer: 2800, timerProgressBar: true
+            });
         }
         window.crudShowSuccess = showSuccess;
 
@@ -70,27 +82,29 @@
             $form.find('.is-invalid').first().trigger('focus');
         }
 
-        function openForm(url, title) {
+        function openForm(url, title, subtitle) {
             $.get(url)
                 .done(function (html) {
-                    $(modalEl).find('.modal-title').text(title);
-                    $(modalEl).find('.modal-body').html(html);
-                    modal.show();
+                    $(drawerEl).find('.drawer-icon i').attr('class', 'bi ' + @json($icon ?? 'bi-pencil'));
+                    $(drawerEl).find('.drawer-title').text(title);
+                    $(drawerEl).find('.drawer-sub').text(subtitle);
+                    $(drawerEl).find('.drawer-body').html(html);
+                    drawer.show();
                 })
                 .fail(function (xhr) {
-                    showError(xhr, 'No se pudo cargar el formulario (' + xhr.status + ')');
+                    showError(xhr, 'No se pudo abrir el formulario (' + xhr.status + ').');
                 });
         }
 
         $('#btnNuevo').on('click', function () {
-            openForm(@json(route($routeName . '.create')), @json($titleNew));
+            openForm(@json(route($routeName . '.create')), @json($titleNew), 'Complete los datos y guarde para registrarlo.');
         });
 
         $(document).on('click', '.btnEditar', function () {
-            openForm(editUrl.replace('__ID__', $(this).data('id')), @json($titleEdit));
+            openForm(editUrl.replace('__ID__', $(this).data('id')), @json($titleEdit), 'Modifique lo necesario y guarde los cambios.');
         });
 
-        $(document).on('submit', '#formModal form', function (e) {
+        $(document).on('submit', '#formDrawer form', function (e) {
             e.preventDefault();
             const $form = $(this);
             const $submit = $form.find('[type="submit"]').prop('disabled', true);
@@ -103,14 +117,14 @@
                 processData: false,
                 contentType: false
             }).done(function (response) {
-                modal.hide();
+                drawer.hide();
                 table.ajax.reload(null, false);
                 showSuccess(response.message);
             }).fail(function (xhr) {
                 if (xhr.status === 422 && xhr.responseJSON?.errors) {
                     showFieldErrors($form, xhr.responseJSON.errors);
                 } else {
-                    showError(xhr, 'No se pudo guardar los cambios');
+                    showError(xhr, 'Los cambios no se pudieron guardar.');
                 }
             }).always(function () {
                 $submit.prop('disabled', false);
@@ -138,14 +152,14 @@
             const $form = $(this);
 
             Swal.fire({
-                title: '¿Está seguro de eliminar?',
-                text: 'Esta acción no se puede revertir.',
+                title: '¿Eliminar este registro?',
+                text: 'Se quitará de forma definitiva y no podrá recuperarse.',
                 icon: 'warning',
                 showCancelButton: true,
-                confirmButtonColor: '#3085d6',
-                cancelButtonColor: '#d33',
+                confirmButtonColor: '#e11d48',
+                cancelButtonColor: '#64748b',
                 confirmButtonText: 'Sí, eliminar',
-                cancelButtonText: 'Cancelar'
+                cancelButtonText: 'Mejor no'
             }).then(function (result) {
                 if (!result.isConfirmed) {
                     return;
@@ -158,7 +172,7 @@
                     table.ajax.reload(null, false);
                     showSuccess(response.message);
                 }).fail(function (xhr) {
-                    showError(xhr, 'No se pudo eliminar el registro');
+                    showError(xhr, 'El registro no se pudo eliminar.');
                 });
             });
         });

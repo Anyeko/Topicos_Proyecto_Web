@@ -32,11 +32,9 @@ Route::middleware([
         Route::resource('vehiclecolors', VehicleColorController::class)->except('show');
         Route::resource('vehicles', VehicleController::class)->except('show');
 
-        Route::controller(VehicleImageController::class)->scopeBindings()->group(function () {
+        Route::controller(VehicleImageController::class)->group(function () {
             Route::get('vehicles/{vehicle}/images', 'index')->name('vehicles.images.index');
-            Route::post('vehicles/{vehicle}/images', 'store')->name('vehicles.images.store');
-            Route::put('vehicles/{vehicle}/images/{image}/profile', 'setProfile')->name('vehicles.images.profile');
-            Route::delete('vehicles/{vehicle}/images/{image}', 'destroy')->name('vehicles.images.destroy');
+            Route::post('vehicles/{vehicle}/images', 'sync')->name('vehicles.images.sync');
         });
 
         // Gestión de personal

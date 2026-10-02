@@ -78,11 +78,17 @@ return [
     */
 
     'logo' => '<b>RSU</b> Reciclaje',
-    'logo_img' => 'vendor/adminlte/dist/assets/img/AdminLTELogo.png',
-    'logo_img_class' => 'brand-image opacity-75 shadow',
-    'logo_img_xl' => null,
-    'logo_img_xl_class' => 'brand-image-xs opacity-75',
-    'logo_img_alt' => 'Admin Logo',
+    // Logos de la municipalidad: se usan los archivos de public/images si existen (logo-municipalidad.png
+    // y, opcional, escudo-municipalidad.png para el menú colapsado); si no, un logo de respaldo.
+    'logo_img' => file_exists(public_path('images/escudo-municipalidad.png'))
+        ? 'images/escudo-municipalidad.png'
+        : (file_exists(public_path('images/logo-municipalidad.png')) ? 'images/logo-municipalidad.png' : 'images/logo-placeholder.svg'),
+    'logo_img_class' => 'brand-image',
+    'logo_img_xl' => file_exists(public_path('images/logo-municipalidad.png'))
+        ? 'images/logo-municipalidad.png'
+        : 'images/logo-placeholder.svg',
+    'logo_img_xl_class' => 'brand-image-xl',
+    'logo_img_alt' => 'Municipalidad José Leonardo Ortiz',
 
     /*
     |--------------------------------------------------------------------------
@@ -395,9 +401,9 @@ return [
     */
 
     'color_mode' => [
-        'enabled' => true,
-        'default' => 'auto',
-        'remember' => true,
+        'enabled' => false,
+        'default' => 'light',
+        'remember' => false,
         'no_flash_script' => true,
 
         // Register the color mode routes of the package (the server side dark
@@ -555,7 +561,7 @@ return [
     // the classic AdminLTE dark sidebar, 'light' for a light one, or null to
     // inherit the color mode of the page. Any other value is read as 'dark'.
 
-    'sidebar_theme' => 'dark',
+    'sidebar_theme' => 'light',
 
     // Behavior of the sidebar. The mini mode keeps the icons of a collapsed
     // sidebar visible, 'sidebar_collapse' starts the panel with the sidebar
@@ -766,67 +772,22 @@ return [
     'menu' => [
         // Navbar items:
         [
-            'type' => 'darkmode-widget',
-            'topnav_right' => true,
-        ],
-        [
             'type' => 'fullscreen-widget',
             'topnav_right' => true,
         ],
 
-        // Sidebar items:
-        [
-            'type' => 'sidebar-menu-search',
-            'text' => 'Buscar',
-        ],
-        [
-            'text' => 'Inicio',
-            'route' => 'admin.index',
-            'icon' => 'bi bi-speedometer2',
-        ],
-        ['header' => 'GESTIÓN DE VEHÍCULOS'],
-        [
-            'text' => 'Marcas',
-            'route' => 'admin.brands.index',
-            'icon' => 'bi bi-c-circle',
-        ],
-        [
-            'text' => 'Modelos',
-            'route' => 'admin.brandmodels.index',
-            'icon' => 'bi bi-truck-front',
-        ],
-        [
-            'text' => 'Tipos',
-            'route' => 'admin.vehicletypes.index',
-            'icon' => 'bi bi-truck-flatbed',
-        ],
-        [
-            'text' => 'Colores',
-            'route' => 'admin.vehiclecolors.index',
-            'icon' => 'bi bi-palette',
-        ],
-        [
-            'text' => 'Vehículos',
-            'route' => 'admin.vehicles.index',
-            'icon' => 'bi bi-truck',
-        ],
-        ['header' => 'GESTIÓN DE PERSONAL'],
-        [
-            'text' => 'Personal',
-            'route' => 'admin.personnel.index',
-            'icon' => 'bi bi-people',
-        ],
-        [
-            'text' => 'Funciones',
-            'route' => 'admin.usertypes.index',
-            'icon' => 'bi bi-person-badge',
-        ],
-        ['header' => 'PROGRAMACIÓN'],
-        [
-            'text' => 'Turnos',
-            'route' => 'admin.schedules.index',
-            'icon' => 'bi bi-clock',
-        ],
+        // Sidebar items: secciones con encabezado, sin grupos desplegables.
+        ['header' => 'Flota'],
+        ['text' => 'Colores', 'route' => 'admin.vehiclecolors.index', 'icon' => 'bi bi-palette2'],
+        ['text' => 'Marcas', 'route' => 'admin.brands.index', 'icon' => 'bi bi-patch-check'],
+        ['text' => 'Modelos', 'route' => 'admin.brandmodels.index', 'icon' => 'bi bi-boxes'],
+        ['text' => 'Tipos de vehículo', 'route' => 'admin.vehicletypes.index', 'icon' => 'bi bi-diagram-3'],
+        ['text' => 'Vehículos', 'route' => 'admin.vehicles.index', 'icon' => 'bi bi-truck'],
+        ['header' => 'Personal'],
+        ['text' => 'Personal', 'route' => 'admin.personnel.index', 'icon' => 'bi bi-person-vcard'],
+        ['text' => 'Funciones', 'route' => 'admin.usertypes.index', 'icon' => 'bi bi-person-gear'],
+        ['header' => 'Operación'],
+        ['text' => 'Turnos', 'route' => 'admin.schedules.index', 'icon' => 'bi bi-clock-history'],
     ],
 
     /*
@@ -1050,6 +1011,16 @@ return [
                     'type' => 'js',
                     'asset' => false,
                     'location' => '//cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js',
+                ],
+            ],
+        ],
+        'RsuTheme' => [
+            'active' => true,
+            'files' => [
+                [
+                    'type' => 'css',
+                    'asset' => true,
+                    'location' => 'css/rsu-theme.css',
                 ],
             ],
         ],

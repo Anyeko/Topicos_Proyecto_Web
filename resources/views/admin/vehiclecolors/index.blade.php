@@ -1,47 +1,52 @@
 @extends('adminlte::page')
 
-@section('title', 'Colores | RSU Reciclaje')
+@section('title', 'Colores | Sistema RSU')
 
 @section('plugins.Datatables', true)
 
-@section('content_header')
-    <h1>Colores</h1>
-@stop
-
 @section('content')
+    @include('admin.partials.list-header', [
+        'eyebrow' => 'Flota',
+        'title' => 'Colores',
+        'lead' => 'Paleta disponible para identificar a cada vehículo.',
+        'button' => 'Agregar color',
+    ])
+
     <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h4 class="card-title m-0">Listado de colores</h4>
-            <button type="button" class="btn btn-success" id="btnNuevo">
-                <i class="bi bi-cloud-plus"></i> Nuevo Color
-            </button>
-        </div>
         <div class="card-body">
-            <table id="DataTable" class="table table-striped table-hover w-100">
+            <table id="DataTable" class="table w-100">
                 <thead>
                     <tr>
-                        <th width="60">Color</th>
+                        <th></th>
                         <th>Nombre</th>
                         <th>Código</th>
-                        <th>RGB</th>
                         <th>Descripción</th>
-                        <th width="20">Edit</th>
-                        <th width="20">Elim</th>
+                        <th>Registrado</th>
+                        <th width="110"></th>
                     </tr>
                 </thead>
             </table>
         </div>
     </div>
 
-    @include('admin.partials.crud-modal', ['size' => ''])
+    @include('admin.partials.crud-drawer')
 @stop
 
 @section('js')
     @include('admin.partials.crud-scripts', [
         'routeName' => 'admin.vehiclecolors',
-        'titleNew' => 'Nuevo Color',
-        'titleEdit' => 'Editar Color',
-        'columns' => ['~swatch', 'name', 'code', '~rgb', 'description', '~edit', '~delete'],
+        'icon' => 'bi-palette2',
+        'titleNew' => 'Agregar color',
+        'titleEdit' => 'Editar color',
+        'columns' => [
+            '~swatch',
+            'name',
+            'code',
+            'description',
+            'created_at',
+            '~actions',
+        ],
         'order' => [[1, 'asc']],
     ])
+    @include('admin.vehiclecolors.script')
 @stop

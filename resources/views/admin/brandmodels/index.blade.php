@@ -1,47 +1,50 @@
 @extends('adminlte::page')
 
-@section('title', 'Modelos | RSU Reciclaje')
+@section('title', 'Modelos | Sistema RSU')
 
 @section('plugins.Datatables', true)
 
-@section('content_header')
-    <h1>Modelos</h1>
-@stop
-
 @section('content')
+    @include('admin.partials.list-header', [
+        'eyebrow' => 'Flota',
+        'title' => 'Modelos',
+        'lead' => 'Versiones de cada marca, identificadas con un código único.',
+        'button' => 'Agregar modelo',
+    ])
+
     <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <h4 class="card-title m-0">Listado de modelos</h4>
-            <button type="button" class="btn btn-success" id="btnNuevo">
-                <i class="bi bi-cloud-plus"></i> Nuevo Modelo
-            </button>
-        </div>
         <div class="card-body">
-            <table id="DataTable" class="table table-striped table-hover w-100">
+            <table id="DataTable" class="table w-100">
                 <thead>
                     <tr>
-                        <th>Marca</th>
                         <th>Nombre</th>
                         <th>Código</th>
+                        <th>Marca</th>
                         <th>Descripción</th>
-                        <th>Creación</th>
-                        <th width="20">Edit</th>
-                        <th width="20">Elim</th>
+                        <th>Registrado</th>
+                        <th width="110"></th>
                     </tr>
                 </thead>
             </table>
         </div>
     </div>
 
-    @include('admin.partials.crud-modal', ['size' => ''])
+    @include('admin.partials.crud-drawer')
 @stop
 
 @section('js')
     @include('admin.partials.crud-scripts', [
         'routeName' => 'admin.brandmodels',
-        'titleNew' => 'Nuevo Modelo',
-        'titleEdit' => 'Editar Modelo',
-        'columns' => ['brand.name', 'name', 'code', 'description', 'created_at', '~edit', '~delete'],
-        'order' => [[0, 'asc'], [1, 'asc']],
-    ])
-@stop
+        'icon' => 'bi-boxes',
+        'titleNew' => 'Agregar modelo',
+        'titleEdit' => 'Editar modelo',
+        'columns' => [
+            'name',
+            'code',
+            ['data' => 'brand_badge', 'name' => 'brand_badge'],
+            'description',
+            'created_at',
+            '~actions',
+        ],
+        'order' => [[0, 'asc']],
+    ])@stop

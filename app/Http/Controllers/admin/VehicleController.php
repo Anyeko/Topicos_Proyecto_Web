@@ -28,13 +28,14 @@ class VehicleController extends Controller
 
             $table = DataTables::of($vehicles)
                 ->addColumn('image', fn (Vehicle $vehicle) => '<img src="' . e($vehicle->profile_image_url) . '" '
-                    . 'style="width:70px; height:50px; object-fit:cover; border-radius:4px">')
-                ->addColumn('color_badge', fn (Vehicle $vehicle) => '<span class="d-inline-block align-middle border rounded me-1" '
-                    . 'style="width:16px; height:16px; background:' . e($vehicle->color->code) . '"></span>' . e($vehicle->color->name))
-                ->addColumn('status_badge', fn (Vehicle $vehicle) => '<span class="badge text-bg-' . $this->statusColor($vehicle->status) . '">'
+                    . 'class="vehicle-thumb" alt="' . e($vehicle->name) . '">')
+                ->editColumn('code', fn (Vehicle $vehicle) => '<code class="code-chip">' . e($vehicle->code) . '</code>')
+                ->editColumn('plate', fn (Vehicle $vehicle) => '<code class="code-chip">' . e($vehicle->plate) . '</code>')
+                ->editColumn('load_capacity', fn (Vehicle $vehicle) => rtrim(rtrim(number_format($vehicle->load_capacity, 2, '.', ''), '0'), '.'))
+                ->addColumn('color_badge', fn (Vehicle $vehicle) => '<span class="color-swatch" '
+                    . 'style="background:' . e($vehicle->color->code) . '" title="' . e($vehicle->color->name) . '"></span>')
+                ->addColumn('status_badge', fn (Vehicle $vehicle) => '<span class="status status-' . $this->statusColor($vehicle->status) . '">'
                     . e($vehicle->status_label) . '</span>')
-                ->addColumn('gallery', fn (Vehicle $vehicle) => '<button type="button" class="btn btn-sm btn-info btnImagenes" data-id="' . $vehicle->id . '" '
-                    . 'title="Imágenes"><i class="bi bi-images"></i> ' . $vehicle->images->count() . '</button>')
                 ->filterColumn('status_badge', function ($query, $keyword) {
                     $ids = collect(Vehicle::STATUSES)
                         ->filter(fn ($label) => stripos($label, $keyword) !== false)->keys();
@@ -51,7 +52,13 @@ class VehicleController extends Controller
                 ->orderColumn('color_badge', fn ($query, $dir) => $query->orderBy(
                     VehicleColor::select('name')->whereColumn('vehiclecolors.id', 'vehicles.color_id'), $dir));
 
-            return $this->withActionColumns($table, 'admin.vehicles', ['image', 'color_badge', 'status_badge', 'gallery'])->make(true);
+            return $this->withActionColumns(
+                $table,
+                'admin.vehicles',
+                ['image', 'code', 'plate', 'color_badge', 'status_badge'],
+                fn (Vehicle $vehicle) => '<button type="button" class="btn-icon btn-icon-images btnImagenes" data-id="' . $vehicle->id . '" '
+                    . 'title="Imágenes (' . $vehicle->images->count() . ')"><i class="bi bi-images"></i></button>'
+            )->make(true);
         }
 
         return view('admin.vehicles.index');
@@ -118,7 +125,10 @@ class VehicleController extends Controller
             'plate' => ['required', 'regex:' . self::PLATE_REGEX, Rule::unique('vehicles', 'plate')->ignore($vehicle)],
             'year' => ['required', 'integer', 'min:1950', 'max:' . (now()->year + 1)],
             'occupant_capacity' => ['required', 'integer', 'min:1', 'max:100'],
-            'load_capacity' => ['required', 'numeric', 'min:0', 'max:9999'],
+            // Capacidad de carga y de compactación en toneladas (Tn); combustible en litros (L).
+            'load_capacity' => ['required', 'numeric', 'min:0', 'max:999999'],
+            'fuel_capacity' => ['required', 'numeric', 'min:0', 'max:999999'],
+            'compaction_capacity' => ['required', 'numeric', 'min:0', 'max:999999'],
             'description' => ['nullable', 'string', 'max:1000'],
             'status' => ['required', Rule::in(array_keys(Vehicle::STATUSES))],
             'brand_id' => ['required', 'exists:brands,id'],
@@ -145,9 +155,9 @@ class VehicleController extends Controller
     private function statusColor(int $status): string
     {
         return match ($status) {
-            Vehicle::STATUS_AVAILABLE => 'success',
-            Vehicle::STATUS_MAINTENANCE => 'warning',
-            default => 'secondary',
+            Vehicle::STATUS_AVAILABLE => 'ok',
+            Vehicle::STATUS_MAINTENANCE => 'warn',
+            default => 'off',
         };
     }
 }

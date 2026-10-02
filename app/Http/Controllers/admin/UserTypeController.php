@@ -19,18 +19,14 @@ class UserTypeController extends Controller
         if ($request->ajax()) {
             $table = DataTables::of(UserType::query()->withCount('users'))
                 ->addColumn('kind', fn (UserType $type) => $type->protected
-                    ? '<span class="badge text-bg-secondary"><i class="bi bi-lock-fill"></i> Predefinida</span>'
-                    : '<span class="badge text-bg-light border">Personalizada</span>')
+                    ? '<span class="pill pill-muted"><i class="bi bi-lock me-1"></i>Predefinida</span>'
+                    : '<span class="pill">Personalizada</span>')
                 ->orderColumn('kind', 'protected $1');
 
-            $this->withActionColumns($table, 'admin.usertypes', ['kind']);
-
-            // Las funciones predefinidas no muestran el botón de eliminar.
-            $table->editColumn('delete', fn (UserType $type) => $type->protected
-                ? '<button type="button" class="btn btn-sm btn-outline-secondary" disabled title="Función predefinida"><i class="bi bi-lock-fill"></i></button>'
-                : $this->deleteForm(route('admin.usertypes.destroy', $type)));
-
-            return $table->make(true);
+            // Las funciones predefinidas no se pueden eliminar: se muestra el botón bloqueado.
+            return $this->withActionColumns(
+                $table, 'admin.usertypes', ['kind'], null, fn (UserType $type) => ! $type->protected
+            )->make(true);
         }
 
         return view('admin.usertypes.index');

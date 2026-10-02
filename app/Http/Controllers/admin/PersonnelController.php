@@ -26,7 +26,7 @@ class PersonnelController extends Controller
 
             $table = DataTables::of($personnel)
                 ->addColumn('photo', fn (User $user) => '<img src="' . e($user->photo_url) . '" '
-                    . 'style="width:48px; height:48px; object-fit:cover; border-radius:50%">')
+                    . 'class="avatar-thumb" alt="' . e($user->name) . '">')
                 ->editColumn('birthdate', fn (User $user) => $user->birthdate?->format('d/m/Y'))
                 ->editColumn('license', fn (User $user) => $user->license ?? '—')
                 // Subconsulta en lugar de JOIN: el JOIN pisaría la columna "name" del usuario con la de la función.

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="120" viewBox="0 0 420 120" role="img" aria-label="Municipalidad José Leonardo Ortiz">
+  <rect x="8" y="12" width="76" height="96" rx="12" fill="#0b4a8f"/>
+  <circle cx="46" cy="48" r="20" fill="#fff"/>
+  <path d="M26 92c4-18 12-26 20-26s16 8 20 26z" fill="#fff"/>
+  <text x="100" y="40" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#0486c8">MUNICIPALIDAD</text>
+  <text x="100" y="72" font-family="Arial, Helvetica, sans-serif" font-size="32" font-weight="800" fill="#0b4a8f">José</text>
+  <text x="100" y="100" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="800" fill="#0b4a8f">Leonardo Ortiz</text>
+</svg>

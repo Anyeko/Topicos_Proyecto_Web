@@ -17,11 +17,11 @@ class VehicleColorController extends Controller
     {
         if ($request->ajax()) {
             $table = DataTables::of(VehicleColor::query())
-                ->addColumn('swatch', fn (VehicleColor $color) => '<span class="d-inline-block align-middle border rounded" '
-                    . 'style="width:28px; height:28px; background:' . e($color->code) . '"></span>')
-                ->addColumn('rgb', fn (VehicleColor $color) => e($color->rgb));
+                ->addColumn('swatch', fn (VehicleColor $color) => '<span class="color-swatch" '
+                    . 'style="background:' . e($color->code) . '" title="' . e($color->code) . '"></span>')
+                ->editColumn('code', fn (VehicleColor $color) => '<code class="code-chip">' . e($color->code) . '</code>');
 
-            return $this->withActionColumns($table, 'admin.vehiclecolors', ['swatch'])->make(true);
+            return $this->withActionColumns($table, 'admin.vehiclecolors', ['swatch', 'code'])->make(true);
         }
 
         return view('admin.vehiclecolors.index');

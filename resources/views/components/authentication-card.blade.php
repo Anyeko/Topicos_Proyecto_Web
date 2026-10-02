@@ -1,9 +1,14 @@
-<div class="min-h-screen flex flex-col sm:justify-center items-center pt-6 sm:pt-0 bg-gray-100">
-    <div>
-        {{ $logo }}
-    </div>
+{{-- Pantalla de acceso dividida: panel institucional a la izquierda y formulario a la derecha. --}}
+@php($photo = file_exists(public_path('images/edificio-municipal.jpg')) ? asset('images/edificio-municipal.jpg') : null)
+<div class="auth-shell">
+    <aside class="auth-aside" @if ($photo) style="--auth-image: url('{{ $photo }}')" @endif>
+        <div class="auth-chip">{{ $logo }}</div>
+        <h2>Un distrito limpio se coordina cada día.</h2>
+    </aside>
 
-    <div class="w-full sm:max-w-md mt-6 px-6 py-4 bg-white shadow-md overflow-hidden sm:rounded-lg">
-        {{ $slot }}
-    </div>
+    <main class="auth-main">
+        <div class="auth-card">
+            {{ $slot }}
+        </div>
+    </main>
 </div>

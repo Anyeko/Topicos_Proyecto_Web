@@ -20,8 +20,8 @@ class Vehicle extends Model
     ];
 
     protected $fillable = [
-        'name', 'code', 'plate', 'year', 'occupant_capacity', 'load_capacity',
-        'description', 'status', 'brand_id', 'model_id', 'type_id', 'color_id',
+        'name', 'code', 'plate', 'year', 'occupant_capacity', 'load_capacity', 'fuel_capacity',
+        'compaction_capacity', 'description', 'status', 'brand_id', 'model_id', 'type_id', 'color_id',
     ];
 
     public function brand(): BelongsTo

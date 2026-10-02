@@ -1,5 +1,5 @@
-{{-- Botones del formulario en el modal. Variables: $label, $icon --}}
-<div class="d-flex gap-2 mt-3">
-    <button type="submit" class="btn btn-success"><i class="bi {{ $icon }}"></i> {{ $label }}</button>
-    <button type="button" class="btn btn-danger" data-bs-dismiss="modal"><i class="bi bi-x-circle"></i> Cancelar</button>
+{{-- Pie fijo del formulario dentro del panel lateral. --}}
+<div class="drawer-footer">
+    <button type="button" class="btn btn-ghost" data-bs-dismiss="offcanvas">Cancelar</button>
+    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle me-1"></i>Guardar cambios</button>
 </div>
