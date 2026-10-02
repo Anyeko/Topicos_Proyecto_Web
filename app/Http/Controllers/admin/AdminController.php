@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Attendance;
 use App\Models\Brand;
 use App\Models\Schedule;
 use App\Models\User;
@@ -16,8 +15,7 @@ class AdminController extends Controller
         return view('admin.index', [
             'vehicles' => Vehicle::count(),
             'available' => Vehicle::where('status', Vehicle::STATUS_AVAILABLE)->count(),
-            'personnel' => User::personnel()->count(),
-            'presentToday' => Attendance::whereDate('date', now())->count(),
+            'personnel' => User::whereNotNull('usertype_id')->count(),
             'brands' => Brand::count(),
             'schedules' => Schedule::count(),
         ]);

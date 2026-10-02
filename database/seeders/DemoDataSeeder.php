@@ -2,12 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Models\Attendance;
 use App\Models\BrandModel;
-use App\Models\Contract;
 use App\Models\User;
 use App\Models\UserType;
-use App\Models\Vacation;
 use App\Models\Vehicle;
 use App\Models\VehicleColor;
 use App\Models\VehicleType;
@@ -16,42 +13,6 @@ use Illuminate\Database\Seeder;
 /** Datos de ejemplo para el entorno local (nombres, DNI y placas ficticios). */
 class DemoDataSeeder extends Seeder
 {
-    /** Contratos, una vacación y asistencias de hoy para el personal de ejemplo. */
-    private function seedContractsAndAttendance(): void
-    {
-        $today = now()->startOfDay();
-        $people = User::personnel()->pluck('id', 'dni');
-
-        foreach ([
-            ['40000001', Contract::APPOINTED, '2015-03-01', null],
-            ['40000002', Contract::PERMANENT, '2024-01-02', null],
-            // Eventuales de hasta 75 días (el primero justo en el límite).
-            ['40000003', Contract::TEMPORARY, $today->copy()->subDays(30), $today->copy()->addDays(44)],
-            ['40000004', Contract::TEMPORARY, $today->copy()->subDays(10), $today->copy()->addDays(50)],
-        ] as [$dni, $type, $start, $end]) {
-            if (isset($people[$dni])) {
-                Contract::updateOrCreate(['user_id' => $people[$dni], 'type' => $type], ['start_date' => $start, 'end_date' => $end]);
-            }
-        }
-
-        if (isset($people['40000001'])) {
-            $start = $today->copy()->addDays(45);
-            Vacation::updateOrCreate(
-                ['user_id' => $people['40000001'], 'start_date' => $start],
-                ['year' => $start->year, 'end_date' => $start->copy()->addDays(9), 'days' => 10]
-            );
-        }
-
-        foreach (['40000001' => '04:05:00', '40000002' => '04:10:00'] as $dni => $checkIn) {
-            if (isset($people[$dni])) {
-                Attendance::updateOrCreate(
-                    ['user_id' => $people[$dni], 'date' => $today],
-                    ['check_in' => $checkIn, 'source' => Attendance::SOURCE_WEB]
-                );
-            }
-        }
-    }
-
     public function run(): void
     {
         $driver = UserType::where('name', UserType::DRIVER)->value('id');
@@ -73,8 +34,6 @@ class DemoDataSeeder extends Seeder
                 'email_verified_at' => now(),
             ]);
         }
-
-        $this->seedContractsAndAttendance();
 
         $compactor = VehicleType::where('name', 'Compactadora')->value('id');
         $white = VehicleColor::where('name', 'Blanco')->value('id');

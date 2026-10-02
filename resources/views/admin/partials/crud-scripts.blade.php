@@ -9,14 +9,6 @@
                   o un arreglo completo de opciones DataTables
       $order      Orden inicial, p. ej. [[1, 'asc']]
 --}}
-<style>
-    /* El desplegable de TomSelect se dibuja en <body>: debe quedar por encima del modal. */
-    .ts-dropdown { z-index: 2000; }
-    select.is-invalid + .ts-wrapper .ts-control { border-color: var(--bs-danger); }
-    /* DataTables alinea a la derecha las columnas numéricas (DNI, año): se prefiere a la izquierda. */
-    table.dataTable th.dt-type-numeric, table.dataTable td.dt-type-numeric { text-align: left; }
-    table.dataTable th.dt-type-numeric div.dt-column-header { flex-direction: row; }
-</style>
 <script>
     $(function () {
         const modalEl = document.getElementById('formModal');
@@ -36,15 +28,7 @@
             processing: true,
             serverSide: true,
             scrollX: true,
-            ajax: {
-                url: @json(route($routeName . '.index')),
-                // Filtros propios de cada listado: la vista define window.crudFilters() antes de este script.
-                data: function (params) {
-                    if (typeof window.crudFilters === 'function') {
-                        Object.assign(params, window.crudFilters());
-                    }
-                }
-            },
+            ajax: @json(route($routeName . '.index')),
             columns: columns,
             order: @json($order),
             language: { url: 'https://cdn.datatables.net/plug-ins/2.1.8/i18n/es-ES.json' }
@@ -81,32 +65,17 @@
                 const name = field.replace(/\.\d+$/, '');
                 const $input = $form.find('[name="' + name + '"], [name="' + name + '[]"]').first();
                 $input.addClass('is-invalid');
-                // Con TomSelect el mensaje va después del control visible, no del select oculto.
-                const $anchor = $input.next('.ts-wrapper').length ? $input.next('.ts-wrapper') : $input;
-                $anchor.after('<div class="invalid-feedback js-error">' + esc(messages[0]) + '</div>');
+                $input.after('<div class="invalid-feedback js-error">' + esc(messages[0]) + '</div>');
             });
             $form.find('.is-invalid').first().trigger('focus');
         }
-
-        // Selects con búsqueda (TomSelect) para listas largas, p. ej. el personal.
-        function initSearchSelects($container) {
-            if (typeof TomSelect === 'undefined') {
-                return;
-            }
-            $container.find('select.js-search').each(function () {
-                new TomSelect(this, { dropdownParent: 'body', maxOptions: 500 });
-            });
-        }
-        window.crudInitSearchSelects = initSearchSelects;
 
         function openForm(url, title) {
             $.get(url)
                 .done(function (html) {
                     $(modalEl).find('.modal-title').text(title);
                     $(modalEl).find('.modal-body').html(html);
-                    initSearchSelects($(modalEl));
                     modal.show();
-                    $(modalEl).trigger('crud:form-loaded');
                 })
                 .fail(function (xhr) {
                     showError(xhr, 'No se pudo cargar el formulario (' + xhr.status + ')');

@@ -1,26 +1,18 @@
 <?php
 
 use App\Http\Controllers\admin\AdminController;
-use App\Http\Controllers\admin\AttendanceController;
 use App\Http\Controllers\admin\BrandController;
 use App\Http\Controllers\admin\BrandModelController;
-use App\Http\Controllers\admin\ContractController;
 use App\Http\Controllers\admin\PersonnelController;
 use App\Http\Controllers\admin\ScheduleController;
 use App\Http\Controllers\admin\UserTypeController;
-use App\Http\Controllers\admin\VacationController;
 use App\Http\Controllers\admin\VehicleColorController;
 use App\Http\Controllers\admin\VehicleController;
 use App\Http\Controllers\admin\VehicleImageController;
 use App\Http\Controllers\admin\VehicleTypeController;
-use App\Http\Controllers\AttendanceMarkController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/admin');
-
-// Marcación pública de asistencia con DNI y clave (sin sesión).
-Route::get('marcacion', [AttendanceMarkController::class, 'show'])->name('attendance.mark');
-Route::post('marcacion', [AttendanceMarkController::class, 'store'])->middleware('throttle:60,1')->name('attendance.mark.store');
 
 Route::middleware([
     'auth:sanctum',
@@ -50,10 +42,6 @@ Route::middleware([
         // Gestión de personal
         Route::resource('personnel', PersonnelController::class)->except('show');
         Route::resource('usertypes', UserTypeController::class)->except('show');
-        Route::resource('contracts', ContractController::class)->except('show');
-        Route::get('vacations/balance', [VacationController::class, 'balance'])->name('vacations.balance');
-        Route::resource('vacations', VacationController::class)->except('show');
-        Route::resource('attendances', AttendanceController::class)->except('show');
 
         // Programación
         Route::resource('schedules', ScheduleController::class)->except('show');

@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
@@ -28,16 +27,14 @@ class DatabaseSeeder extends Seeder
             $this->command?->warn('ADMIN_PASSWORD no está definido en .env. Clave generada para el administrador: ' . $password);
         }
 
-        $admin = User::firstOrNew(['email' => env('ADMIN_EMAIL', 'admin@rsu.test')]);
-        $admin->name = 'Administrador RSU';
-        $admin->email_verified_at ??= now();
-
-        // Solo se regraba la clave si cambió: un hash nuevo invalida las sesiones abiertas del administrador.
-        if (! $admin->exists || ! Hash::check($password, $admin->password)) {
-            $admin->password = $password;
-        }
-
-        $admin->save();
+        User::updateOrCreate(
+            ['email' => env('ADMIN_EMAIL', 'admin@rsu.test')],
+            [
+                'name' => 'Administrador RSU',
+                'password' => $password,
+                'email_verified_at' => now(),
+            ]
+        );
 
         if (app()->environment('local')) {
             $this->call(DemoDataSeeder::class);
