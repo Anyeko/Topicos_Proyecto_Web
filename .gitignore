@@ -25,3 +25,6 @@ Thumbs.db
 
 # Archivos temporales de Office (se crean mientras un .docx esta abierto)
 ~$*
+
+# Documentos de trabajo del equipo: no se suben al repositorio
+/docs/
