@@ -21,6 +21,8 @@
                         <th>Inicio</th>
                         <th>Fin</th>
                         <th>Descripción</th>
+                        <th>Registro</th>
+                        <th>Modificación</th>
                         <th width="110"></th>
                     </tr>
                 </thead>
@@ -42,6 +44,8 @@
             'time_start',
             'time_end',
             'description',
+            'created_at',
+            'updated_at',
             '~actions',
         ],
         'order' => [[1, 'asc']],

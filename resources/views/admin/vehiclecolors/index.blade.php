@@ -21,7 +21,8 @@
                         <th>Nombre</th>
                         <th>Código</th>
                         <th>Descripción</th>
-                        <th>Registrado</th>
+                        <th>Registro</th>
+                        <th>Modificación</th>
                         <th width="110"></th>
                     </tr>
                 </thead>
@@ -44,6 +45,7 @@
             'code',
             'description',
             'created_at',
+            'updated_at',
             '~actions',
         ],
         'order' => [[1, 'asc']],

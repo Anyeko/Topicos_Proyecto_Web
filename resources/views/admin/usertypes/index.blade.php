@@ -21,6 +21,8 @@
                         <th>Descripción</th>
                         <th>Origen</th>
                         <th>Personas</th>
+                        <th>Registro</th>
+                        <th>Modificación</th>
                         <th width="110"></th>
                     </tr>
                 </thead>
@@ -42,6 +44,8 @@
             'description',
             '~kind',
             ['data' => 'users_count', 'name' => 'users_count', 'searchable' => false, 'orderable' => false],
+            'created_at',
+            'updated_at',
             '~actions',
         ],
         'order' => [[0, 'asc']],

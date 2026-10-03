@@ -14,7 +14,7 @@
 
     <div class="card">
         <div class="card-body">
-            <table id="DataTable" class="table w-100">
+            <table id="DataTable" class="table table-dense w-100">
                 <thead>
                     <tr>
                         <th></th>
@@ -24,6 +24,8 @@
                         <th>Licencia</th>
                         <th>Correo</th>
                         <th>Nacimiento</th>
+                        <th>Registro</th>
+                        <th>Modificación</th>
                         <th width="110"></th>
                     </tr>
                 </thead>
@@ -48,6 +50,8 @@
             'license',
             'email',
             'birthdate',
+            'created_at',
+            'updated_at',
             '~actions',
         ],
         'order' => [[2, 'asc']],

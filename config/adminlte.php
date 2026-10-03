@@ -1020,7 +1020,8 @@ return [
                 [
                     'type' => 'css',
                     'asset' => true,
-                    'location' => 'css/rsu-theme.css',
+                    // El parámetro ?v= cambia al editar el archivo y evita que el navegador use una copia vieja del estilo.
+                    'location' => 'css/rsu-theme.css?v=' . (file_exists(public_path('css/rsu-theme.css')) ? filemtime(public_path('css/rsu-theme.css')) : 1),
                 ],
             ],
         ],

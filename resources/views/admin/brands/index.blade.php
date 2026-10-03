@@ -20,8 +20,8 @@
                         <th>Logo</th>
                         <th>Nombre</th>
                         <th>Descripción</th>
-                        <th>Registrada</th>
-                        <th>Modificada</th>
+                        <th>Registro</th>
+                        <th>Modificación</th>
                         <th width="110"></th>
                     </tr>
                 </thead>

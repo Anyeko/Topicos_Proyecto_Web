@@ -78,11 +78,11 @@ trait RespondsToCrud
             ->rawColumns(array_merge(['actions', 'created_at', 'updated_at'], $rawColumns));
     }
 
-    /** Fecha legible en una sola línea, con la hora atenuada (01 oct 2026 · 21:39). */
+    /** Fecha legible con la hora atenuada debajo (01 oct 2026 / 21:39). */
     protected function dateCell(?Carbon $date): string
     {
         return $date
-            ? '<span class="when">' . e($date->translatedFormat('d M Y')) . ' <small>· ' . $date->format('H:i') . '</small></span>'
+            ? '<span class="when">' . e($date->translatedFormat('d M Y')) . '<small>' . $date->format('H:i') . '</small></span>'
             : '—';
     }
 

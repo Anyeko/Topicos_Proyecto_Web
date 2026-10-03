@@ -1,3 +1,8 @@
+@if ($brands->isEmpty())
+    <div class="alert alert-warning small" role="alert">
+        Aún no hay marcas con modelos registrados. Primero agregue un modelo en <strong>Flota → Modelos</strong>.
+    </div>
+@endif
 <div class="form-section">Identificación</div>
 <div class="row g-3">
     <div class="col-sm-6">
@@ -31,6 +36,7 @@
     <div class="col-sm-6">
         {!! Form::label('brand_id', 'Marca', ['class' => 'form-label']) !!}
         {!! Form::select('brand_id', $brands, null, ['class' => 'form-select', 'placeholder' => 'Elija una marca', 'required']) !!}
+        <div class="form-text">Solo aparecen las marcas que ya tienen modelos.</div>
     </div>
     <div class="col-sm-6">
         {!! Form::label('model_id', 'Modelo', ['class' => 'form-label']) !!}

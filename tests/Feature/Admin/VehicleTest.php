@@ -288,6 +288,39 @@ class VehicleTest extends AdminTestCase
         $this->assertSame('Hilux SR', $model->fresh()->name);
     }
 
+    public function test_the_vehicle_form_only_lists_brands_that_have_models(): void
+    {
+        $withModels = Brand::create(['name' => 'Volvo']);
+        BrandModel::create(['brand_id' => $withModels->id, 'name' => 'FM', 'code' => 'FM-Vol']);
+        Brand::create(['name' => 'MarcaSinModelos']);
+
+        $this->get('/admin/vehicles/create')
+            ->assertOk()
+            ->assertSee('Volvo')
+            ->assertDontSee('MarcaSinModelos');
+    }
+
+    public function test_the_vehicle_form_warns_when_no_brand_has_models(): void
+    {
+        Brand::create(['name' => 'MarcaSinModelos']);
+
+        $this->get('/admin/vehicles/create')
+            ->assertOk()
+            ->assertSee('Aún no hay marcas con modelos')
+            ->assertDontSee('MarcaSinModelos');
+    }
+
+    public function test_editing_a_vehicle_still_lists_its_brand_and_hides_brands_without_models(): void
+    {
+        $vehicle = Vehicle::create($this->vehicleData());
+        Brand::create(['name' => 'MarcaSinModelos']);
+
+        $this->get("/admin/vehicles/{$vehicle->id}/edit")
+            ->assertOk()
+            ->assertSee('Volvo')
+            ->assertDontSee('MarcaSinModelos');
+    }
+
     public function test_color_code_must_be_a_hex_rgb_value(): void
     {
         $this->postJson('/admin/vehiclecolors', ['name' => 'Rojo', 'code' => 'red'])->assertJsonValidationErrors('code');

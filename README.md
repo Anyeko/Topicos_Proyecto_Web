@@ -6,6 +6,9 @@ Municipalidad Distrital de José Leonardo Ortiz.
 
 Stack: Laravel 12 · Jetstream · AdminLTE 4 (Bootstrap 5) · Yajra DataTables · jQuery · SweetAlert2 · MySQL.
 
+> **¿Eres parte del equipo?** Empieza por la [Guía rápida del equipo](docs/GUIA_DEL_EQUIPO.md): qué hace el sistema, cómo
+> está organizado y cómo instalarlo paso a paso desde cero.
+
 ## Puesta en marcha
 
 1. Encender **MySQL** en XAMPP y crear la base de datos:

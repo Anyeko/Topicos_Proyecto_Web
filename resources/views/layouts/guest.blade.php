@@ -11,7 +11,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
         <!-- Styles -->
-        <link rel="stylesheet" href="{{ asset('css/rsu-theme.css') }}">
+        <link rel="stylesheet" href="{{ asset('css/rsu-theme.css') }}?v={{ filemtime(public_path('css/rsu-theme.css')) }}">
         @livewireStyles
     </head>
     <body style="margin:0; background:#fff">

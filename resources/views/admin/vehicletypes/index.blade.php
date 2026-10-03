@@ -19,7 +19,8 @@
                     <tr>
                         <th>Nombre</th>
                         <th>Descripción</th>
-                        <th>Registrado</th>
+                        <th>Registro</th>
+                        <th>Modificación</th>
                         <th width="110"></th>
                     </tr>
                 </thead>
@@ -40,6 +41,7 @@
             'name',
             'description',
             'created_at',
+            'updated_at',
             '~actions',
         ],
         'order' => [[0, 'asc']],

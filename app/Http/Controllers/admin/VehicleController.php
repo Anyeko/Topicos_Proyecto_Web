@@ -142,7 +142,8 @@ class VehicleController extends Controller
     private function formData(?Vehicle $vehicle = null): array
     {
         return [
-            'brands' => Brand::orderBy('name')->pluck('name', 'id'),
+            // Solo marcas con modelos: el modelo es obligatorio, así que una marca sin modelos no permitiría guardar.
+            'brands' => Brand::has('models')->orderBy('name')->pluck('name', 'id'),
             'models' => $vehicle
                 ? BrandModel::where('brand_id', $vehicle->brand_id)->orderBy('name')->pluck('name', 'id')
                 : collect(),

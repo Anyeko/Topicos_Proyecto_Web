@@ -14,7 +14,7 @@
 
     <div class="card">
         <div class="card-body">
-            <table id="DataTable" class="table w-100">
+            <table id="DataTable" class="table table-dense w-100">
                 <thead>
                     <tr>
                         <th></th>
@@ -28,7 +28,9 @@
                         <th>Tipo</th>
                         <th>Color</th>
                         <th>Estado</th>
-                        <th width="140"></th>
+                        <th>Registro</th>
+                        <th>Modificación</th>
+                        <th width="120"></th>
                     </tr>
                 </thead>
             </table>
@@ -70,6 +72,8 @@
             'type.name',
             ['data' => 'color_badge', 'name' => 'color_badge', 'searchable' => false],
             ['data' => 'status_badge', 'name' => 'status_badge'],
+            'created_at',
+            'updated_at',
             '~actions',
         ],
         'order' => [[1, 'asc']],
