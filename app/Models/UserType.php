@@ -5,7 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-/** Función del personal (conductor, ayudante, ...). */
+/** Tipo de personal (conductor, ayudante, ...). */
 class UserType extends Model
 {
     public const DRIVER = 'Conductor';

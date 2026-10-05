@@ -1,15 +1,15 @@
 @extends('adminlte::page')
 
-@section('title', 'Funciones | Sistema RSU')
+@section('title', 'Tipos de personal | Sistema RSU')
 
 @section('plugins.Datatables', true)
 
 @section('content')
     @include('admin.partials.list-header', [
         'eyebrow' => 'Personal',
-        'title' => 'Funciones',
+        'title' => 'Tipos de personal',
         'lead' => 'Roles operativos que puede desempeñar el personal.',
-        'button' => 'Agregar función',
+        'button' => 'Agregar tipo',
     ])
 
     <div class="card">
@@ -19,7 +19,6 @@
                     <tr>
                         <th>Nombre</th>
                         <th>Descripción</th>
-                        <th>Origen</th>
                         <th>Personas</th>
                         <th>Registro</th>
                         <th>Modificación</th>
@@ -37,12 +36,11 @@
     @include('admin.partials.crud-scripts', [
         'routeName' => 'admin.usertypes',
         'icon' => 'bi-person-gear',
-        'titleNew' => 'Agregar función',
-        'titleEdit' => 'Editar función',
+        'titleNew' => 'Agregar tipo de personal',
+        'titleEdit' => 'Editar tipo de personal',
         'columns' => [
             'name',
             'description',
-            '~kind',
             ['data' => 'users_count', 'name' => 'users_count', 'searchable' => false, 'orderable' => false],
             'created_at',
             'updated_at',

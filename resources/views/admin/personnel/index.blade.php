@@ -20,10 +20,11 @@
                         <th></th>
                         <th>DNI</th>
                         <th>Nombres</th>
-                        <th>Función</th>
+                        <th>Apellidos</th>
+                        <th>Tipo</th>
                         <th>Licencia</th>
                         <th>Correo</th>
-                        <th>Nacimiento</th>
+                        <th>Estado</th>
                         <th>Registro</th>
                         <th>Modificación</th>
                         <th width="110"></th>
@@ -46,10 +47,11 @@
             '~photo',
             'dni',
             'name',
+            'lastname',
             'usertype.name',
             'license',
             'email',
-            'birthdate',
+            'status',
             'created_at',
             'updated_at',
             '~actions',

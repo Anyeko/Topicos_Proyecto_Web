@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\BrandModel;
+use App\Models\Contract;
 use App\Models\User;
 use App\Models\UserType;
 use App\Models\Vehicle;
@@ -18,20 +19,38 @@ class DemoDataSeeder extends Seeder
         $driver = UserType::where('name', UserType::DRIVER)->value('id');
         $assistant = UserType::where('name', UserType::ASSISTANT)->value('id');
 
+        $people = [];
+
+        // nombres, apellidos, DNI, licencia, tipo de personal, nacimiento, teléfono
         foreach ([
-            ['Pérez Marrufo, Alejandro', '40000001', 'Q40000001', $driver, '1980-03-12'],
-            ['Núñez Sandoval, Carlos', '40000002', 'Q40000002', $driver, '1985-07-30'],
-            ['Torres Díaz, Jorge', '40000003', null, $assistant, '1990-11-05'],
-            ['Rojas Vega, Luis', '40000004', null, $assistant, '1992-01-20'],
-        ] as [$name, $dni, $license, $usertype, $birthdate]) {
-            User::updateOrCreate(['dni' => $dni], [
+            ['Alejandro', 'Pérez Marrufo', '40000001', 'Q40000001', $driver, '1980-03-12', '987000001'],
+            ['Carlos', 'Núñez Sandoval', '40000002', 'Q40000002', $driver, '1985-07-30', '987000002'],
+            ['Jorge', 'Torres Díaz', '40000003', null, $assistant, '1990-11-05', '987000003'],
+            ['Luis', 'Rojas Vega', '40000004', null, $assistant, '1992-01-20', null],
+        ] as [$name, $lastname, $dni, $license, $usertype, $birthdate, $phone]) {
+            $people[$dni] = User::updateOrCreate(['dni' => $dni], [
                 'name' => $name,
+                'lastname' => $lastname,
                 'email' => "personal{$dni}@rsu.test",
                 'password' => 'clave123',
                 'license' => $license,
                 'birthdate' => $birthdate,
+                'phone' => $phone,
+                'address' => 'Av. Grau 123, José Leonardo Ortiz',
                 'usertype_id' => $usertype,
+                'status' => true,
                 'email_verified_at' => now(),
+            ]);
+        }
+
+        // Un contrato de cada tipo y una persona sin contrato (no podrá ser asignada en la programación).
+        foreach ([
+            ['40000001', Contract::PERMANENT, '2024-03-01', null, 1850],
+            ['40000002', Contract::APPOINTED, '2022-01-10', null, 2400],
+            ['40000003', Contract::TEMPORARY, now()->subDays(20)->toDateString(), now()->addDays(40)->toDateString(), 1300],
+        ] as [$dni, $type, $start, $end, $salary]) {
+            Contract::updateOrCreate(['user_id' => $people[$dni]->id], [
+                'type' => $type, 'start_date' => $start, 'end_date' => $end, 'salary' => $salary, 'is_active' => true,
             ]);
         }
 

@@ -3,9 +3,12 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -30,13 +33,17 @@ class User extends Authenticatable
      */
     protected $fillable = [
         'name',
+        'lastname',
         'dni',
         'birthdate',
         'license',
         'address',
+        'phone',
         'email',
         'password',
         'usertype_id',
+        'status',
+        'profile_photo_path',
     ];
 
     /**
@@ -71,13 +78,79 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'birthdate' => 'date',
             'password' => 'hashed',
+            'status' => 'boolean',
         ];
     }
 
-    /** Función del personal (conductor, ayudante, ...). Nulo en cuentas de sistema. */
+    /** Tipo de personal (conductor, ayudante, ...). Nulo en cuentas de sistema. */
     public function usertype(): BelongsTo
     {
         return $this->belongsTo(UserType::class, 'usertype_id');
+    }
+
+    public function contracts(): HasMany
+    {
+        return $this->hasMany(Contract::class);
+    }
+
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(Attendance::class);
+    }
+
+    /** ¿Es personal operativo (conductor, ayudante, ...)? Las cuentas de sistema (administradores) no tienen tipo. */
+    public function isPersonnel(): bool
+    {
+        return $this->usertype_id !== null;
+    }
+
+    /** Personal operativo (tiene tipo de personal); excluye las cuentas de sistema. */
+    public function scopePersonnel(Builder $query): Builder
+    {
+        return $query->whereNotNull('usertype_id');
+    }
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status', true);
+    }
+
+    /** Busca por DNI, nombres o apellidos; cada palabra escrita debe aparecer en alguno de los tres. */
+    public function scopeSearch(Builder $query, string $term): Builder
+    {
+        foreach (preg_split('/\s+/', trim($term), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $like = '%' . $word . '%';
+
+            $query->where(fn (Builder $q) => $q
+                ->where('name', 'like', $like)
+                ->orWhere('lastname', 'like', $like)
+                ->orWhere('dni', 'like', $like));
+        }
+
+        return $query;
+    }
+
+    /** Nombres y apellidos. */
+    public function getFullNameAttribute(): string
+    {
+        return trim($this->name . ' ' . $this->lastname);
+    }
+
+    /**
+     * Contrato activo que cubre la fecha (hoy por defecto). La programación solo puede asignar
+     * a personal que tenga uno.
+     */
+    public function contractOn(CarbonInterface|string|null $date = null): ?Contract
+    {
+        return $this->contracts()->activeOn($date ?? now())->latest('start_date')->first();
+    }
+
+    /** ¿Marcó asistencia (presente) ese día? De esto depende que su vehículo pueda iniciar el recorrido. */
+    public function hasAttendedOn(CarbonInterface|string|null $date = null): bool
+    {
+        $date = $date instanceof CarbonInterface ? $date->toDateString() : ($date ?? now()->toDateString());
+
+        return $this->attendances()->present()->whereDate('marked_at', $date)->exists();
     }
 
     public function getPhotoUrlAttribute(): string

@@ -3,7 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Brand;
+use App\Models\Attendance;
 use App\Models\BrandModel;
+use App\Models\Contract;
 use App\Models\Schedule;
 use App\Models\User;
 use App\Models\UserType;
@@ -17,7 +19,7 @@ class ListColumnsTest extends AdminTestCase
 {
     public static function modules(): array
     {
-        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules'];
+        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules', 'contracts', 'attendances'];
 
         return array_combine($modules, array_map(fn (string $module) => [$module], $modules));
     }
@@ -35,6 +37,14 @@ class ListColumnsTest extends AdminTestCase
                 'usertype_id' => UserType::where('name', UserType::ASSISTANT)->value('id'),
             ]),
             'schedules' => Schedule::create(['name' => 'Mañana', 'time_start' => '04:00', 'time_end' => '12:00']),
+            'contracts' => Contract::create([
+                'user_id' => $this->makePerson()->id, 'type' => Contract::PERMANENT,
+                'start_date' => '2026-01-01', 'salary' => 1500,
+            ]),
+            'attendances' => Attendance::create([
+                'user_id' => $this->makePerson()->id, 'marked_at' => now()->subHour(),
+                'type' => Attendance::IN, 'status' => Attendance::PRESENT,
+            ]),
             default => null, // "usertypes": las funciones predefinidas ya existen
         };
     }

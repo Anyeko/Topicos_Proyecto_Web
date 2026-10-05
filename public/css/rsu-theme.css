@@ -354,3 +354,101 @@ div:has(> .input-group > .form-control[required]) > .form-label::after {
     .auth-shell { grid-template-columns: 1fr; }
     .auth-aside { display: none; }
 }
+
+/* ------------------------------------------------------------------ Personal, contratos y asistencias */
+.page-actions { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.status-bad { color: #be123c; }
+.pill-in { color: #047857; background: #ecfdf5; }
+.pill-out { color: #b45309; background: #fffbeb; }
+.money { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--rsu-ink); white-space: nowrap; }
+.person-cell { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.person-cell .avatar-thumb { flex: none; width: 32px; height: 32px; }
+.text-warn { color: #b45309; }
+
+/* Filtros del listado de asistencias */
+.filter-card { margin-bottom: 1rem; }
+.filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .9rem; }
+.filter-bar > div { min-width: 150px; }
+.filter-bar .filter-grow { flex: 1; min-width: 220px; }
+.filter-bar .filter-actions { display: flex; gap: .5rem; min-width: 0; }
+
+/* Selector de personal con búsqueda */
+.person-picker { position: relative; }
+.person-picker .picker-field { position: relative; }
+.person-picker .picker-icon { position: absolute; top: 50%; left: .85rem; transform: translateY(-50%); color: var(--rsu-soft); pointer-events: none; }
+.person-picker .picker-input { padding-left: 2.4rem; padding-right: 2.4rem; }
+.person-picker .picker-clear {
+    position: absolute; top: 50%; right: .5rem; transform: translateY(-50%); display: flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; padding: 0; color: var(--rsu-muted); background: transparent; border: 0; border-radius: 50%; cursor: pointer;
+}
+.person-picker .picker-clear:hover { color: var(--rsu-rose); background: #fff1f2; }
+.person-picker .picker-clear[hidden], .person-picker .picker-results[hidden] { display: none; }
+.person-picker .picker-results {
+    position: absolute; z-index: 20; left: 0; right: 0; max-height: 264px; margin-top: .3rem; overflow-y: auto;
+    background: #fff; border: 1px solid var(--rsu-line); border-radius: 14px; box-shadow: 0 18px 34px -16px rgba(15, 23, 42, .35);
+}
+.person-picker .picker-item {
+    display: grid; grid-template-columns: auto 1fr; column-gap: .7rem; align-items: center; width: 100%; padding: .5rem .8rem;
+    text-align: left; background: transparent; border: 0; cursor: pointer;
+}
+.person-picker .picker-item:hover, .person-picker .picker-item:focus-visible { background: var(--rsu-brand-50); outline: none; }
+.person-picker .picker-item .avatar-thumb { grid-row: span 2; width: 34px; height: 34px; }
+.person-picker .picker-item .picker-name { font-weight: 700; color: var(--rsu-ink); }
+.person-picker .picker-item small { color: var(--rsu-muted); }
+.person-picker .picker-empty { padding: .8rem 1rem; font-size: .85rem; color: var(--rsu-muted); }
+.form-switch .form-check-input { width: 2.6em; height: 1.35em; cursor: pointer; }
+.form-switch .form-check-input:checked { background-color: var(--rsu-brand-600); border-color: var(--rsu-brand-600); }
+.form-switch .form-check-label { margin-left: .35rem; font-weight: 600; color: var(--rsu-text); cursor: pointer; }
+input.form-control:disabled { color: var(--rsu-muted); background-color: #f1f5f9; }
+
+/* Ficha de la persona en el formulario de asistencia */
+.person-card { margin-top: 1rem; padding: .9rem 1rem; background: var(--rsu-brand-50); border: 1px solid var(--rsu-brand-100); border-radius: 14px; }
+.person-card[hidden] { display: none; }
+.person-card .pc-head { display: flex; align-items: center; gap: .7rem; margin-bottom: .7rem; }
+.person-card .pc-head .avatar-thumb { width: 44px; height: 44px; }
+.person-card .pc-head strong { display: block; color: var(--rsu-ink); }
+.person-card .pc-head small { color: var(--rsu-muted); }
+.person-card .pc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .9rem; margin: 0 0 .8rem; }
+.person-card .pc-grid .pc-wide { grid-column: 1 / -1; }
+.person-card dt { font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rsu-soft); }
+.person-card dd { margin: 0; font-size: .88rem; font-weight: 600; color: var(--rsu-text); overflow-wrap: anywhere; }
+.person-card .pc-marks { padding: .6rem .8rem; background: #fff; border-radius: 10px; }
+.person-card .pc-title { margin-bottom: .3rem; font-size: .72rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rsu-muted); }
+.person-card .pc-marks ul { margin: 0; padding: 0; list-style: none; font-size: .86rem; }
+.person-card .pc-marks li { padding: .12rem 0; }
+.person-card .pc-marks .pc-none { color: var(--rsu-muted); }
+.person-card .pc-hint { margin-top: .7rem; padding: .5rem .8rem; font-size: .82rem; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 10px; }
+.person-card .pc-hint[hidden] { display: none; }
+
+/* Módulo de marcación */
+.mark-clock { margin-bottom: 1.4rem; padding: 1rem 1.2rem; text-align: center; background: var(--rsu-brand-50); border: 1px solid var(--rsu-brand-100); border-radius: 18px; }
+.mark-clock .mark-time { font-size: 2.6rem; font-weight: 800; letter-spacing: .04em; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--rsu-brand-900); }
+.mark-clock .mark-date { margin-top: .2rem; font-size: .88rem; font-weight: 600; color: var(--rsu-muted); }
+.mark-result { min-height: 5rem; margin-top: 1.1rem; }
+.mark-result .mark-box { display: flex; flex-direction: column; gap: .15rem; padding: .85rem 1rem; text-align: center; border-radius: 14px; }
+.mark-result .mark-box strong { font-size: 1.05rem; }
+.mark-result .mark-box span { font-size: .85rem; }
+.mark-result .mark-ok { color: #065f46; background: #ecfdf5; border: 1px solid #a7f3d0; }
+.mark-result .mark-warn { color: #92400e; background: #fffbeb; border: 1px solid #fde68a; }
+.mark-result .mark-bad { color: #9f1239; background: #fff1f2; border: 1px solid #fecdd3; }
+.mark-foot { margin: .6rem 0 0; font-size: .78rem; text-align: center; color: var(--rsu-soft); }
+
+/* Campos de fecha y hora: ícono propio (azul del tema), siempre visible, con toda la zona derecha clicable */
+input[type="date"].form-control, input[type="time"].form-control { position: relative; padding-right: 2.7rem; }
+input[type="date"].form-control::-webkit-calendar-picker-indicator,
+input[type="time"].form-control::-webkit-calendar-picker-indicator {
+    position: absolute; top: 0; right: 0; width: 2.7rem; height: 100%; margin: 0; padding: 0; opacity: 1; cursor: pointer;
+    border-radius: 0 .5rem .5rem 0; background-position: center; background-repeat: no-repeat; background-size: 1.1rem;
+}
+input[type="date"].form-control::-webkit-calendar-picker-indicator {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230372ae' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.8' y='3' width='12.4' height='11' rx='2'/%3E%3Cpath d='M1.8 6.6h12.4M5 1.6v2.6M11 1.6v2.6'/%3E%3C/svg%3E");
+}
+input[type="time"].form-control::-webkit-calendar-picker-indicator {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230372ae' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6.2'/%3E%3Cpath d='M8 4.6V8l2.2 1.4'/%3E%3C/svg%3E");
+}
+input[type="date"].form-control::-webkit-calendar-picker-indicator:hover,
+input[type="time"].form-control::-webkit-calendar-picker-indicator:hover { background-color: var(--rsu-brand-50); }
+input[type="date"].form-control:disabled::-webkit-calendar-picker-indicator,
+input[type="time"].form-control:disabled::-webkit-calendar-picker-indicator { opacity: .35; cursor: not-allowed; }
+/* Con error, Bootstrap añade un ícono de alerta que choca con el del calendario: en fecha y hora basta el borde rojo */
+input[type="date"].form-control.is-invalid, input[type="time"].form-control.is-invalid { background-image: none; padding-right: 2.7rem; }

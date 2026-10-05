@@ -9,6 +9,8 @@
       $columns    Columnas DataTables: "nombre" (ordenable y buscable), "~nombre" (calculada: no ordena ni busca)
                   o un arreglo completo de opciones DataTables
       $order      Orden inicial, p. ej. [[1, 'asc']]
+      $ajaxData   (opcional) Función JS que agrega parámetros a cada consulta, p. ej. "function (d) { d.from = ...; }"
+      $tableOptions (opcional) Arreglo con opciones extra de DataTables, p. ej. ['searching' => false]
 --}}
 <script>
     $(function () {
@@ -30,17 +32,35 @@
                 : { data: column, name: column, className: columnClass(column) };
         });
 
-        const table = $('#DataTable').DataTable({
+        const ajax = { url: @json(route($routeName . '.index')) };
+        @isset($ajaxData)
+            ajax.data = {!! $ajaxData !!};
+        @endisset
+
+        const table = $('#DataTable').DataTable(Object.assign({
             processing: true,
             serverSide: true,
             scrollX: true,
-            ajax: @json(route($routeName . '.index')),
+            ajax: ajax,
             columns: columns,
             order: @json($order),
             language: { url: 'https://cdn.datatables.net/plug-ins/2.1.8/i18n/es-ES.json' }
-        });
+        }, @json($tableOptions ?? [])));
 
         window.crudTable = table;
+
+        // Con scrollX DataTables dibuja la cabecera en una tabla aparte y fija el ancho de sus columnas. Al plegar o
+        // desplegar el menú lateral (o cambiar el tamaño de la ventana) cambia el ancho disponible: se reajustan.
+        const tableBox = document.getElementById('DataTable').closest('.card-body');
+        if (tableBox && 'ResizeObserver' in window) {
+            let frame;
+            new ResizeObserver(function () {
+                cancelAnimationFrame(frame);
+                frame = requestAnimationFrame(function () {
+                    table.columns.adjust();
+                });
+            }).observe(tableBox);
+        }
 
         function esc(text) {
             return $('<div>').text(text ?? '').html();
@@ -129,6 +149,69 @@
             }).always(function () {
                 $submit.prop('disabled', false);
             });
+        });
+
+        // ---- Solo números (DNI, teléfono): se descartan las letras mientras se escribe o se pega ----------------
+        $(document).on('input', 'input[data-digits]', function () {
+            const digits = this.value.replace(/\D/g, '');
+            if (digits !== this.value) {
+                this.value = digits;
+            }
+        });
+
+        // ---- Validación en vivo -------------------------------------------------------------------------------
+        // Un formulario con data-live-url consulta al servidor mientras se editan sus campos "live" y muestra el aviso
+        // de inmediato, sin esperar a "Guardar cambios". Atributos del formulario:
+        //   data-live-url     ruta que valida (responde 200 o 422 con los errores)
+        //   data-live-fields  campos cuyo error se muestra (y que disparan la consulta al cambiar)
+        //   data-live-also    otros campos que disparan la consulta (p. ej. el tipo de contrato)
+        let liveTimer;
+        let liveRequest = 0;
+
+        function setLiveError($form, name, message) {
+            const $input = $form.find('[name="' + name + '"]').first();
+            $input.siblings('.invalid-feedback.js-error').remove();
+            $input.removeClass('is-invalid');
+
+            if (message) {
+                $input.addClass('is-invalid').after('<div class="invalid-feedback js-error">' + esc(message) + '</div>');
+            }
+        }
+
+        function liveCheck($form) {
+            const fields = String($form.attr('data-live-fields')).split(',');
+            const watched = fields.concat(String($form.attr('data-live-also') || '').split(',')).filter(Boolean);
+            const data = $form.serializeArray().filter(function (item) {
+                return item.name === '_token' || watched.indexOf(item.name) !== -1;
+            });
+            const mine = ++liveRequest;
+
+            $.ajax({ url: $form.attr('data-live-url'), type: 'POST', data: $.param(data) })
+                .done(function () {
+                    if (mine === liveRequest) {
+                        fields.forEach(function (name) { setLiveError($form, name, ''); });
+                    }
+                })
+                .fail(function (xhr) {
+                    if (mine === liveRequest && xhr.status === 422 && xhr.responseJSON?.errors) {
+                        fields.forEach(function (name) {
+                            setLiveError($form, name, xhr.responseJSON.errors[name]?.[0] ?? '');
+                        });
+                    }
+                });
+        }
+
+        $(document).on('input change', '#formDrawer form[data-live-url] [name]', function () {
+            const $form = $(this).closest('form');
+            const watched = String($form.attr('data-live-fields')).split(',')
+                .concat(String($form.attr('data-live-also') || '').split(','));
+
+            if (watched.indexOf(this.name) === -1) {
+                return;
+            }
+
+            clearTimeout(liveTimer);
+            liveTimer = setTimeout(function () { liveCheck($form); }, 300);
         });
 
         // Vista previa de imagen (logo, foto).

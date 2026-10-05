@@ -19,8 +19,10 @@
             ['icon' => 'bi-palette2', 'name' => 'Colores', 'desc' => 'Paleta de la flota', 'route' => 'admin.vehiclecolors.index'],
         ],
         'Personal' => [
+            ['icon' => 'bi-person-gear', 'name' => 'Tipos de personal', 'desc' => 'Roles del servicio', 'route' => 'admin.usertypes.index'],
             ['icon' => 'bi-person-vcard', 'name' => 'Personal', 'desc' => 'Conductores y ayudantes', 'route' => 'admin.personnel.index'],
-            ['icon' => 'bi-person-gear', 'name' => 'Funciones', 'desc' => 'Roles del servicio', 'route' => 'admin.usertypes.index'],
+            ['icon' => 'bi-file-earmark-text', 'name' => 'Contratos', 'desc' => 'Quién puede ser asignado', 'route' => 'admin.contracts.index'],
+            ['icon' => 'bi-person-check', 'name' => 'Asistencias', 'desc' => 'Control diario de marcaciones', 'route' => 'admin.attendances.index'],
         ],
         'Operación' => [
             ['icon' => 'bi-clock-history', 'name' => 'Turnos', 'desc' => 'Horarios de recolección', 'route' => 'admin.schedules.index'],

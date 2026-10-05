@@ -2,8 +2,12 @@
 
 return [
     'accepted' => 'Debe aceptar :attribute.',
+    'after' => ':Attribute debe ser una fecha posterior a :date.',
+    'after_or_equal' => ':Attribute debe ser una fecha igual o posterior a :date.',
     'array' => ':Attribute debe ser una lista.',
+    'before' => ':Attribute debe ser una fecha anterior a :date.',
     'before_or_equal' => 'El campo :attribute debe ser una fecha anterior o igual a :date.',
+    'boolean' => 'El valor de :attribute no es válido.',
     'between' => [
         'numeric' => ':Attribute debe estar entre :min y :max.',
         'string' => ':Attribute debe tener entre :min y :max caracteres.',
@@ -13,6 +17,7 @@ return [
     'date_format' => ':Attribute no coincide con el formato :format.',
     'different' => ':Attribute y :other deben ser diferentes.',
     'digits' => ':Attribute debe tener :digits dígitos.',
+    'digits_between' => ':Attribute debe tener entre :min y :max dígitos.',
     'email' => ':Attribute debe ser un correo electrónico válido.',
     'exists' => 'El valor seleccionado en :attribute no es válido.',
     'file' => ':Attribute debe ser un archivo.',
@@ -43,6 +48,24 @@ return [
     'custom' => [
         'birthdate' => [
             'before_or_equal' => 'El personal debe ser mayor de 18 años.',
+        ],
+        'dni' => [
+            'digits' => 'El DNI debe tener 8 dígitos y solo números.',
+        ],
+        'phone' => [
+            'digits_between' => 'El teléfono debe tener entre 7 y 9 dígitos y solo números.',
+        ],
+        'end_date' => [
+            'after_or_equal' => 'La fecha de fin no puede ser anterior a la fecha de inicio.',
+        ],
+        'start_date' => [
+            'date' => 'Ingrese una fecha de inicio válida.',
+        ],
+        'date' => [
+            'date_format' => 'Ingrese una fecha válida.',
+        ],
+        'time' => [
+            'date_format' => 'Ingrese una hora válida (por ejemplo 08:30).',
         ],
         'plate' => [
             'regex' => 'La placa debe tener el formato XXXXXX, XX-XXXX o XXX-XXX.',
@@ -78,7 +101,18 @@ return [
         'address' => 'dirección',
         'email' => 'correo electrónico',
         'password' => 'clave',
-        'usertype_id' => 'función',
+        'usertype_id' => 'tipo de personal',
+        'lastname' => 'apellidos',
+        'phone' => 'teléfono',
+        'user_id' => 'personal',
+        'type' => 'tipo de contrato',
+        'start_date' => 'fecha de inicio',
+        'end_date' => 'fecha de fin',
+        'salary' => 'salario',
+        'is_active' => 'estado',
+        'date' => 'fecha',
+        'time' => 'hora',
+        'notes' => 'notas',
         'photo' => 'foto',
         'time_start' => 'hora de inicio',
         'time_end' => 'hora de fin',

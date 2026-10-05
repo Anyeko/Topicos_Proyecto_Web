@@ -56,7 +56,7 @@ class ScheduleController extends Controller
         return $this->destroyModel(
             $schedule,
             'Turno eliminado',
-            'No se puede eliminar el turno: tiene programaciones asociadas.'
+            'No se puede eliminar el turno: tiene asistencias o programaciones asociadas.'
         );
     }
 

@@ -51,6 +51,7 @@ trait RespondsToCrud
      * @param  array<int, string>  $rawColumns  Otras columnas que devuelven HTML
      * @param  Closure|null  $extraButtons  fn ($row): string con botones adicionales (p. ej. imágenes)
      * @param  Closure|null  $canDelete  fn ($row): bool; si es falso se muestra un botón bloqueado
+     * @param  bool  $withDelete  false si el módulo no elimina registros (p. ej. los contratos se desactivan)
      */
     protected function withActionColumns(
         DataTableAbstract $table,
@@ -58,15 +59,18 @@ trait RespondsToCrud
         array $rawColumns = [],
         ?Closure $extraButtons = null,
         ?Closure $canDelete = null,
+        bool $withDelete = true,
     ): DataTableAbstract {
         return $table
             ->editColumn('created_at', fn ($row) => $this->dateCell($row->created_at))
             ->editColumn('updated_at', fn ($row) => $this->dateCell($row->updated_at))
-            ->addColumn('actions', function ($row) use ($routeName, $extraButtons, $canDelete) {
-                $delete = $canDelete === null || $canDelete($row)
-                    ? $this->deleteForm(route($routeName . '.destroy', $row->id))
-                    : '<span class="btn-icon btn-icon-locked" title="Registro predefinido: no se puede eliminar">'
-                        . '<i class="bi bi-lock"></i></span>';
+            ->addColumn('actions', function ($row) use ($routeName, $extraButtons, $canDelete, $withDelete) {
+                $delete = match (true) {
+                    ! $withDelete => '',
+                    $canDelete === null || $canDelete($row) => $this->deleteForm(route($routeName . '.destroy', $row->id)),
+                    default => '<span class="btn-icon btn-icon-locked" title="Registro predefinido: no se puede eliminar">'
+                        . '<i class="bi bi-lock"></i></span>',
+                };
 
                 return '<div class="actions">'
                     . '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $row->id . '" title="Editar">'

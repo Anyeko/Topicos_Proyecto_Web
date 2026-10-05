@@ -9,7 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\DataTables;
 
-/** Funciones del personal. "Conductor" y "Ayudante" son predefinidas y no se eliminan. */
+/** Tipos de personal. "Conductor" y "Ayudante" son predefinidas y no se eliminan. */
 class UserTypeController extends Controller
 {
     use RespondsToCrud;
@@ -17,15 +17,12 @@ class UserTypeController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $table = DataTables::of(UserType::query()->withCount('users'))
-                ->addColumn('kind', fn (UserType $type) => $type->protected
-                    ? '<span class="pill pill-muted"><i class="bi bi-lock me-1"></i>Predefinida</span>'
-                    : '<span class="pill">Personalizada</span>')
-                ->orderColumn('kind', 'protected $1');
+            $table = DataTables::of(UserType::query()->withCount('users'));
 
-            // Las funciones predefinidas no se pueden eliminar: se muestra el botón bloqueado.
+            // Conductor y Ayudante son predefinidos (lo pide la guía del proyecto) y no se pueden eliminar:
+            // en lugar del botón de eliminar se muestra un candado.
             return $this->withActionColumns(
-                $table, 'admin.usertypes', ['kind'], null, fn (UserType $type) => ! $type->protected
+                $table, 'admin.usertypes', [], null, fn (UserType $type) => ! $type->protected
             )->make(true);
         }
 
@@ -41,7 +38,7 @@ class UserTypeController extends Controller
     {
         UserType::create($request->validate($this->rules()));
 
-        return $this->ok('Función registrada');
+        return $this->ok('Tipo de personal registrado');
     }
 
     public function edit(UserType $usertype)
@@ -53,26 +50,26 @@ class UserTypeController extends Controller
     {
         $data = $request->validate($this->rules($usertype));
 
-        // El sistema identifica a las funciones predefinidas por su nombre: no se renombran.
+        // El sistema identifica a los tipos predefinidos por su nombre: no se renombran.
         if ($usertype->protected) {
             unset($data['name']);
         }
 
         $usertype->update($data);
 
-        return $this->ok('Función actualizada');
+        return $this->ok('Tipo de personal actualizado');
     }
 
     public function destroy(UserType $usertype)
     {
         if ($usertype->protected) {
-            return $this->conflict('La función "' . $usertype->name . '" es predefinida y no se puede eliminar.');
+            return $this->conflict('El tipo "' . $usertype->name . '" es predefinido y no se puede eliminar.');
         }
 
         return $this->destroyModel(
             $usertype,
-            'Función eliminada',
-            'No se puede eliminar la función: hay personal asignado a ella.'
+            'Tipo de personal eliminado',
+            'No se puede eliminar el tipo de personal: hay personal asignado a él.'
         );
     }
 

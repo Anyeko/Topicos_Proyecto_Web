@@ -7,7 +7,7 @@ use Illuminate\Database\Seeder;
 
 class UserTypeSeeder extends Seeder
 {
-    /** Funciones predefinidas: no se pueden eliminar ni renombrar. */
+    /** Tipos de personal predefinidos: no se pueden eliminar ni renombrar. */
     public function run(): void
     {
         foreach ([

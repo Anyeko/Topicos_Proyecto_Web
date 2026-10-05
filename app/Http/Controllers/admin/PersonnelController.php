@@ -6,14 +6,15 @@ use App\Http\Controllers\admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserType;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Yajra\DataTables\DataTables;
 
 /**
- * Personal operativo (conductores, ayudantes, ...). Es el modelo User con una
- * función asignada; los usuarios sin función son cuentas de sistema.
+ * Personal operativo (conductores, ayudantes, ...). Es el modelo User con un tipo de
+ * personal asignado; los usuarios sin tipo son cuentas de sistema.
  */
 class PersonnelController extends Controller
 {
@@ -22,21 +23,48 @@ class PersonnelController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $personnel = User::query()->with('usertype')->whereNotNull('usertype_id');
+            $personnel = User::query()->with('usertype')->personnel();
 
             $table = DataTables::of($personnel)
                 ->addColumn('photo', fn (User $user) => '<img src="' . e($user->photo_url) . '" '
-                    . 'class="avatar-thumb" alt="' . e($user->name) . '">')
-                ->editColumn('birthdate', fn (User $user) => $user->birthdate?->format('d/m/Y'))
+                    . 'class="avatar-thumb" alt="' . e($user->full_name) . '">')
                 ->editColumn('license', fn (User $user) => $user->license ?? '—')
-                // Subconsulta en lugar de JOIN: el JOIN pisaría la columna "name" del usuario con la de la función.
+                ->editColumn('status', fn (User $user) => $user->status
+                    ? '<span class="status status-ok">Activo</span>'
+                    : '<span class="status status-off">Inactivo</span>')
+                // Subconsulta en lugar de JOIN: el JOIN pisaría la columna "name" del usuario con la del tipo de personal.
                 ->orderColumn('usertype.name', fn ($query, $dir) => $query->orderBy(
                     UserType::select('name')->whereColumn('usertypes.id', 'users.usertype_id'), $dir));
 
-            return $this->withActionColumns($table, 'admin.personnel', ['photo'])->make(true);
+            return $this->withActionColumns($table, 'admin.personnel', ['photo', 'status'])->make(true);
         }
 
         return view('admin.personnel.index');
+    }
+
+    /** Busca personal activo por DNI, nombres o apellidos (selectores de contratos y asistencias). */
+    public function search(Request $request): JsonResponse
+    {
+        $people = User::query()->with('usertype')->personnel()->active()
+            ->search((string) $request->input('q'))
+            ->orderBy('lastname')->orderBy('name')
+            ->limit(15)->get();
+
+        return response()->json($people->map(fn (User $user) => [
+            'id' => $user->id,
+            'name' => $user->full_name,
+            'dni' => $user->dni,
+            'type' => $user->usertype?->name,
+            'photo' => $user->photo_url,
+        ]));
+    }
+
+    /** Validación en vivo de la fecha de nacimiento (mayoría de edad) mientras se escribe. */
+    public function check(Request $request, ?User $personnel = null): JsonResponse
+    {
+        $request->validate(['birthdate' => $this->rules($request, $personnel)['birthdate']]);
+
+        return response()->json(['message' => 'Fecha válida']);
     }
 
     public function create()
@@ -48,7 +76,7 @@ class PersonnelController extends Controller
     {
         $this->normalize($request);
 
-        $data = $request->validate($this->rules($request));
+        $data = $request->validate($this->rules($request), [], $this->attributes());
 
         if ($request->hasFile('photo')) {
             $data['profile_photo_path'] = $request->file('photo')->store('profile-photos', 'public');
@@ -69,7 +97,7 @@ class PersonnelController extends Controller
     {
         $this->normalize($request);
 
-        $data = $request->validate($this->rules($request, $personnel));
+        $data = $request->validate($this->rules($request, $personnel), [], $this->attributes());
 
         if ($request->hasFile('photo')) {
             $this->deletePhoto($personnel);
@@ -77,7 +105,7 @@ class PersonnelController extends Controller
         }
         unset($data['photo']);
 
-        // La clave solo se cambia si se escribe una nueva.
+        // La contraseña solo se cambia si se escribe una nueva.
         if (empty($data['password'])) {
             unset($data['password']);
         }
@@ -96,7 +124,8 @@ class PersonnelController extends Controller
         $response = $this->destroyModel(
             $personnel,
             'Personal eliminado',
-            'No se puede eliminar al personal: tiene contratos, asistencias o programaciones asociadas.'
+            'No se puede eliminar al personal: tiene contratos, asistencias o programaciones asociadas. '
+                . 'Puede marcarlo como inactivo.'
         );
 
         if ($response->isSuccessful()) {
@@ -114,9 +143,17 @@ class PersonnelController extends Controller
     private function normalize(Request $request): void
     {
         $request->merge([
+            'name' => trim((string) $request->input('name')),
+            'lastname' => trim((string) $request->input('lastname')),
             'license' => strtoupper(trim((string) $request->input('license'))) ?: null,
             'email' => strtolower(trim((string) $request->input('email'))),
+            'phone' => trim((string) $request->input('phone')) ?: null,
         ]);
+    }
+
+    private function attributes(): array
+    {
+        return ['name' => 'nombres'];
     }
 
     private function rules(Request $request, ?User $personnel = null): array
@@ -125,6 +162,7 @@ class PersonnelController extends Controller
 
         return [
             'name' => ['required', 'string', 'max:255'],
+            'lastname' => ['required', 'string', 'max:255'],
             'dni' => ['required', 'digits:8', Rule::unique('users', 'dni')->ignore($personnel)],
             'birthdate' => ['required', 'date', 'before_or_equal:' . now()->subYears(18)->toDateString()],
             // Licencia de conducir peruana: una letra y 8 dígitos (p. ej. Q12345678). Obligatoria para conductores.
@@ -132,10 +170,12 @@ class PersonnelController extends Controller
                 Rule::requiredIf($isDriver), 'nullable', 'regex:/^[A-Z][0-9]{8}$/',
                 Rule::unique('users', 'license')->ignore($personnel),
             ],
-            'address' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'digits_between:7,9'],
+            'address' => ['required', 'string', 'min:10', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($personnel)],
             'password' => [$personnel ? 'nullable' : 'required', 'string', 'min:6'],
             'usertype_id' => ['required', 'exists:usertypes,id'],
+            'status' => ['required', 'boolean'],
             'photo' => ['nullable', 'image', 'max:2048'],
         ];
     }
