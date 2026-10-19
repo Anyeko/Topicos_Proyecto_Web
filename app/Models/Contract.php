@@ -26,6 +26,9 @@ class Contract extends Model
         self::TEMPORARY => 'Temporal',
     ];
 
+    /** Tipos de contrato con derecho a vacaciones (el temporal no tiene). */
+    public const VACATION_TYPES = [self::PERMANENT, self::APPOINTED];
+
     /** Duración máxima (en días, inclusive) de un contrato temporal. */
     public const TEMPORARY_MAX_DAYS = 75;
 

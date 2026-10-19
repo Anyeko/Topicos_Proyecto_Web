@@ -788,8 +788,10 @@ return [
         ['text' => 'Personal', 'route' => 'admin.personnel.index', 'icon' => 'bi bi-person-vcard'],
         ['text' => 'Contratos', 'route' => 'admin.contracts.index', 'icon' => 'bi bi-file-earmark-text'],
         ['text' => 'Asistencias', 'route' => 'admin.attendances.index', 'icon' => 'bi bi-person-check'],
-        ['header' => 'Operación'],
+        ['text' => 'Vacaciones', 'route' => 'admin.vacations.index', 'icon' => 'bi bi-airplane'],
+        ['header' => 'Programación'],
         ['text' => 'Turnos', 'route' => 'admin.schedules.index', 'icon' => 'bi bi-clock-history'],
+        ['text' => 'Zonas', 'route' => 'admin.zones.index', 'icon' => 'bi bi-geo-alt'],
     ],
 
     /*
@@ -1035,6 +1037,16 @@ return [
                     'asset' => false,
                     'location' => '//cdn.jsdelivr.net/npm/sweetalert2@11',
                 ],
+            ],
+        ],
+        // Mapa de las zonas: Leaflet con mosaicos de OpenStreetMap (gratuito) y Leaflet.draw para trazar el perímetro.
+        'Leaflet' => [
+            'active' => false,
+            'files' => [
+                ['type' => 'css', 'asset' => false, 'location' => '//unpkg.com/leaflet@1.9.4/dist/leaflet.css'],
+                ['type' => 'css', 'asset' => false, 'location' => '//cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.css'],
+                ['type' => 'js', 'asset' => false, 'location' => '//unpkg.com/leaflet@1.9.4/dist/leaflet.js'],
+                ['type' => 'js', 'asset' => false, 'location' => '//cdnjs.cloudflare.com/ajax/libs/leaflet.draw/1.0.4/leaflet.draw.js'],
             ],
         ],
         'Pace' => [

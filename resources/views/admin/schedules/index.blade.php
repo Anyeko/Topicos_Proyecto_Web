@@ -6,7 +6,7 @@
 
 @section('content')
     @include('admin.partials.list-header', [
-        'eyebrow' => 'Operación',
+        'eyebrow' => 'Programación',
         'title' => 'Turnos',
         'lead' => 'Franjas horarias en las que opera el servicio.',
         'button' => 'Agregar turno',

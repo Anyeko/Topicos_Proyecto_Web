@@ -145,6 +145,31 @@ class User extends Authenticatable
         return $this->contracts()->activeOn($date ?? now())->latest('start_date')->first();
     }
 
+    public function vacations(): HasMany
+    {
+        return $this->hasMany(Vacation::class);
+    }
+
+    /** ¿Tiene vacaciones APROBADAS en la fecha? Las pendientes y rechazadas no lo sacan de la programación. */
+    public function isOnVacationOn(CarbonInterface|string|null $date = null): bool
+    {
+        $date = $date instanceof CarbonInterface ? $date->toDateString() : ($date ?? now()->toDateString());
+
+        return $this->vacations()->approved()
+            ->whereDate('start_date', '<=', $date)
+            ->whereDate('end_date', '>=', $date)
+            ->exists();
+    }
+
+    /**
+     * ¿Se lo puede asignar en la programación ese día? Necesita un contrato activo y no estar de vacaciones.
+     * (La asistencia se valida aparte: es la del día en que se inicia el recorrido.)
+     */
+    public function isAvailableOn(CarbonInterface|string|null $date = null): bool
+    {
+        return $this->contractOn($date) !== null && ! $this->isOnVacationOn($date);
+    }
+
     /** ¿Marcó asistencia (presente) ese día? De esto depende que su vehículo pueda iniciar el recorrido. */
     public function hasAttendedOn(CarbonInterface|string|null $date = null): bool
     {

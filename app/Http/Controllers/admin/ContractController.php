@@ -27,11 +27,11 @@ class ContractController extends Controller
     {
         if ($request->ajax()) {
             $table = DataTables::of(Contract::query()->with('user.usertype'))
-                ->addColumn('dni', fn (Contract $contract) => e($contract->user->dni))
+                ->addColumn('dni', fn (Contract $contract) => $contract->user->dni)
                 ->addColumn('person', fn (Contract $contract) => '<div class="person-cell">'
                     . '<img src="' . e($contract->user->photo_url) . '" class="avatar-thumb" alt="">'
                     . '<span class="fw-semibold">' . e($contract->user->full_name) . '</span></div>')
-                ->addColumn('position', fn (Contract $contract) => e($contract->user->usertype?->name ?? '—'))
+                ->addColumn('position', fn (Contract $contract) => $contract->user->usertype?->name ?? '—')
                 ->editColumn('type', fn (Contract $contract) => '<span class="pill">' . e($contract->type_label) . '</span>')
                 ->editColumn('start_date', fn (Contract $contract) => $contract->start_date->format('d/m/Y'))
                 ->editColumn('end_date', fn (Contract $contract) => $contract->end_date?->format('d/m/Y') ?? '—')

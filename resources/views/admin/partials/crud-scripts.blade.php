@@ -100,6 +100,12 @@
                 $input.after('<div class="invalid-feedback js-error">' + esc(messages[0]) + '</div>');
             });
             $form.find('.is-invalid').first().trigger('focus');
+
+            // Un aviso que no está en un campo enfocable (p. ej. el perímetro de una zona) se lleva a la vista.
+            const firstError = $form.find('.js-error').first()[0];
+            if (firstError && firstError.scrollIntoView) {
+                firstError.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
         }
 
         function openForm(url, title, subtitle) {

@@ -6,10 +6,12 @@ use App\Models\BrandModel;
 use App\Models\Contract;
 use App\Models\User;
 use App\Models\UserType;
+use App\Models\Vacation;
 use App\Models\Vehicle;
 use App\Models\VehicleColor;
 use App\Models\VehicleType;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Carbon;
 
 /** Datos de ejemplo para el entorno local (nombres, DNI y placas ficticios). */
 class DemoDataSeeder extends Seeder
@@ -51,6 +53,22 @@ class DemoDataSeeder extends Seeder
         ] as [$dni, $type, $start, $end, $salary]) {
             Contract::updateOrCreate(['user_id' => $people[$dni]->id], [
                 'type' => $type, 'start_date' => $start, 'end_date' => $end, 'salary' => $salary, 'is_active' => true,
+            ]);
+        }
+
+        // Solicitudes de vacaciones de ejemplo (solo el personal nombrado o permanente puede solicitarlas):
+        // una aprobada, una rechazada y dos pendientes, todas dentro del año en curso.
+        $year = now()->year;
+
+        foreach ([
+            ['40000001', "{$year}-02-02", 10, Vacation::APPROVED, 'Descanso programado de verano'],
+            ['40000001', "{$year}-11-09", 15, Vacation::PENDING, 'Viaje familiar'],
+            ['40000002', "{$year}-03-02", 5, Vacation::REJECTED, 'Coincidía con el rol de domingos'],
+            ['40000002', "{$year}-12-01", 10, Vacation::PENDING, null],
+        ] as [$dni, $start, $days, $status, $notes]) {
+            Vacation::updateOrCreate(['user_id' => $people[$dni]->id, 'start_date' => $start], [
+                'end_date' => Vacation::endDateFor(Carbon::parse($start), $days)->toDateString(),
+                'days' => $days, 'status' => $status, 'notes' => $notes,
             ]);
         }
 

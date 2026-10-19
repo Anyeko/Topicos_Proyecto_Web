@@ -40,7 +40,7 @@ class AttendanceController extends Controller
                     'user', fn (Builder $user) => $user->search((string) $request->input('person'))));
 
             $table = DataTables::of($attendances)
-                ->addColumn('dni', fn (Attendance $attendance) => e($attendance->user->dni))
+                ->addColumn('dni', fn (Attendance $attendance) => $attendance->user->dni)
                 ->addColumn('person', fn (Attendance $attendance) => '<div class="person-cell">'
                     . '<img src="' . e($attendance->user->photo_url) . '" class="avatar-thumb" alt="">'
                     . '<span class="fw-semibold">' . e($attendance->user->full_name) . '</span></div>')
@@ -57,7 +57,7 @@ class AttendanceController extends Controller
                     ? '<span class="pill pill-muted">' . e($attendance->schedule->name) . '</span>'
                     : '—')
                 ->editColumn('notes', fn (Attendance $attendance) => filled($attendance->notes)
-                    ? e(Str::limit($attendance->notes, 70))
+                    ? Str::limit($attendance->notes, 70)
                     : '—')
                 ->orderColumn('person', fn (Builder $query, string $dir) => $query->orderBy(
                     User::select('lastname')->whereColumn('users.id', 'attendances.user_id'), $dir))

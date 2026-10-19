@@ -11,7 +11,9 @@ use App\Http\Controllers\admin\UserTypeController;
 use App\Http\Controllers\admin\VehicleColorController;
 use App\Http\Controllers\admin\VehicleController;
 use App\Http\Controllers\admin\VehicleImageController;
+use App\Http\Controllers\admin\VacationController;
 use App\Http\Controllers\admin\VehicleTypeController;
+use App\Http\Controllers\admin\ZoneController;
 use App\Http\Controllers\AttendanceMarkController;
 use Illuminate\Support\Facades\Route;
 
@@ -59,7 +61,19 @@ Route::middleware([
         Route::post('attendances/check/{attendance?}', [AttendanceController::class, 'check'])->name('attendances.check');
         Route::resource('attendances', AttendanceController::class)->except('show');
 
+        Route::post('vacations/{vacation}/approve', [VacationController::class, 'approve'])->name('vacations.approve');
+        Route::post('vacations/{vacation}/reject', [VacationController::class, 'reject'])->name('vacations.reject');
+        Route::get('vacations/preview', [VacationController::class, 'preview'])->name('vacations.preview');
+        Route::post('vacations/check/{vacation?}', [VacationController::class, 'check'])->name('vacations.check');
+        Route::resource('vacations', VacationController::class)->except('show');
+
         // Programación
+        Route::post('schedules/check/{schedule?}', [ScheduleController::class, 'check'])->name('schedules.check');
         Route::resource('schedules', ScheduleController::class)->except('show');
+
+        Route::get('ubigeo/provinces', [ZoneController::class, 'provinces'])->name('ubigeo.provinces');
+        Route::get('ubigeo/districts', [ZoneController::class, 'districts'])->name('ubigeo.districts');
+        Route::post('zones/check/{zone?}', [ZoneController::class, 'check'])->name('zones.check');
+        Route::resource('zones', ZoneController::class);
     });
 });

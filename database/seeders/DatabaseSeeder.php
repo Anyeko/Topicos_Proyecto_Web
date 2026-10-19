@@ -18,6 +18,8 @@ class DatabaseSeeder extends Seeder
             UserTypeSeeder::class,
             VehicleCatalogSeeder::class,
             ScheduleSeeder::class,
+            UbigeoSeeder::class,
+            ZoneSeeder::class,
         ]);
 
         // Cuenta de sistema para ingresar al panel (credenciales en .env).

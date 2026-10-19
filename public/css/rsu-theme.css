@@ -452,3 +452,89 @@ input[type="date"].form-control:disabled::-webkit-calendar-picker-indicator,
 input[type="time"].form-control:disabled::-webkit-calendar-picker-indicator { opacity: .35; cursor: not-allowed; }
 /* Con error, Bootstrap añade un ícono de alerta que choca con el del calendario: en fecha y hora basta el borde rojo */
 input[type="date"].form-control.is-invalid, input[type="time"].form-control.is-invalid { background-image: none; padding-right: 2.7rem; }
+
+/* ------------------------------------------------------------------ Vacaciones, turnos y zonas (Avance 03) */
+.btn-icon-ok { background: #ecfdf5; color: #047857; }
+.btn-icon-reject { background: #fffbeb; color: #b45309; }
+.btn-icon-map { background: #eef2ff; color: #4338ca; }
+.days-chip { display: inline-block; min-width: 2.1rem; padding: .15rem .55rem; font-size: .82rem; font-weight: 800; text-align: center; color: var(--rsu-brand-700); background: var(--rsu-brand-50); border-radius: 8px; }
+.days-chip-muted { color: var(--rsu-muted); background: #f1f5f9; }
+
+/* Solicitud de vacaciones: contrato y días disponibles de la persona */
+.vac-info { margin-top: 1rem; padding: .9rem 1rem; background: var(--rsu-brand-50); border: 1px solid var(--rsu-brand-100); border-radius: 14px; }
+.vac-info[hidden] { display: none; }
+.vac-info .vi-top { display: flex; align-items: center; gap: .7rem; margin-bottom: .8rem; }
+.vac-info .vi-top .avatar-thumb { width: 42px; height: 42px; }
+.vac-info .vi-who { flex: 1; min-width: 0; }
+.vac-info .vi-who strong { display: block; color: var(--rsu-ink); }
+.vac-info .vi-who small { color: var(--rsu-muted); }
+.vac-info .vi-contract { padding: .2rem .7rem; font-size: .76rem; font-weight: 700; border-radius: 999px; white-space: nowrap; }
+.vac-info .vi-contract.is-ok { color: #047857; background: #d1fae5; }
+.vac-info .vi-contract.is-bad { color: #9f1239; background: #ffe4e6; }
+.vac-info .vi-meter-head { display: flex; justify-content: space-between; margin-bottom: .3rem; font-size: .82rem; color: var(--rsu-muted); }
+.vac-info .vi-meter-head b { color: var(--rsu-ink); }
+.vac-info .vi-meter { height: 8px; overflow: hidden; background: #fff; border-radius: 999px; }
+.vac-info .vi-meter span { display: block; height: 100%; background: var(--rsu-brand-600); border-radius: 999px; transition: width .25s; }
+.vac-info .vi-requests { margin-top: .8rem; padding: .55rem .8rem; background: #fff; border-radius: 10px; }
+.vac-info .vi-title { margin-bottom: .25rem; font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rsu-muted); }
+.vac-info ul { margin: 0; padding: 0; list-style: none; font-size: .84rem; }
+.vac-info li { display: flex; justify-content: space-between; gap: .6rem; padding: .12rem 0; }
+.vac-info li em { font-style: normal; font-weight: 700; font-size: .76rem; }
+.vac-info li .vi-pendiente { color: #b45309; }
+.vac-info li .vi-aprobada { color: #047857; }
+.vac-info .vi-none { color: var(--rsu-muted); }
+.rules-note { margin-top: 1.1rem; padding: .8rem 1rem; font-size: .83rem; color: #78350f; background: #fffbeb; border: 1px solid #fde68a; border-radius: 14px; }
+.rules-note .rn-title { margin-bottom: .3rem; font-weight: 800; }
+.rules-note ul { margin: 0; padding-left: 1.1rem; }
+.rules-note li { margin-bottom: .1rem; }
+
+/* Formulario de zona: búsqueda, coordenadas y mapa */
+.zone-search { position: relative; margin-bottom: 1rem; }
+.zone-results { position: absolute; z-index: 1200; left: 0; right: 0; max-height: 230px; margin-top: .3rem; overflow-y: auto; background: #fff; border: 1px solid var(--rsu-line); border-radius: 14px; box-shadow: 0 18px 34px -16px rgba(15, 23, 42, .35); }
+.zone-results[hidden] { display: none; }
+.zone-result { display: block; width: 100%; padding: .55rem .9rem; font-size: .84rem; text-align: left; color: var(--rsu-text); background: transparent; border: 0; cursor: pointer; }
+.zone-result:hover { background: var(--rsu-brand-50); }
+.zone-result-empty { padding: .7rem .9rem; font-size: .84rem; color: var(--rsu-muted); }
+.coords-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .4rem; }
+.coords-count { padding: .15rem .65rem; font-size: .75rem; font-weight: 700; color: var(--rsu-brand-700); background: var(--rsu-brand-50); border-radius: 999px; }
+.coords-list { max-height: 210px; overflow-y: auto; margin-bottom: .6rem; }
+.coord-row { display: grid; grid-template-columns: 1.8rem 1fr 1fr auto; gap: .45rem; align-items: center; margin-bottom: .35rem; }
+.coord-row .coord-n { font-size: .75rem; font-weight: 800; text-align: center; color: var(--rsu-soft); }
+.coord-row .form-control { font-variant-numeric: tabular-nums; }
+.coord-empty { padding: .7rem .9rem; font-size: .84rem; color: var(--rsu-muted); background: #f8fafc; border: 1px dashed var(--rsu-line); border-radius: 12px; }
+.coords-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.coords-actions .btn { padding: .35rem .9rem; font-size: .82rem; }
+.zone-map-wrap { margin-top: .6rem; }
+.zone-map { height: 380px; border: 1px solid var(--rsu-line); border-radius: 14px; z-index: 0; }
+.leaflet-container { font-family: var(--rsu-font); }
+.zone-tip { font-weight: 700; color: #9f1239; }
+
+/* Visor del perímetro de una zona */
+.zv { border: 0; border-radius: 20px; overflow: hidden; font-family: var(--rsu-font); }
+.zv-head { display: flex; align-items: center; gap: .9rem; padding: 1.1rem 1.4rem; color: #fff; background: linear-gradient(120deg, var(--rsu-brand-900), var(--rsu-brand-600)); }
+.zv-head .zv-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; font-size: 1.3rem; background: rgba(255, 255, 255, .16); border-radius: 14px; }
+.zv-head .zv-heading { flex: 1; min-width: 0; }
+.zv-head h2 { margin: 0; font-size: 1.25rem; font-weight: 800; color: #fff; }
+.zv-head p { margin: 0; font-size: .85rem; color: #d0e6f6; }
+.zv-head .zv-state { padding: .2rem .8rem; font-size: .75rem; font-weight: 700; color: #065f46; background: #d1fae5; border-radius: 999px; }
+.zv-head .zv-state.is-off { color: #475569; background: #e2e8f0; }
+.zv-head .btn-close { filter: invert(1) grayscale(1) brightness(2); }
+.zv-body { display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 500px; }
+.zv-side { padding: 1.1rem 1.2rem; overflow-y: auto; max-height: 560px; background: #f8fafc; border-right: 1px solid var(--rsu-line); }
+.zv-stats { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: 1rem; }
+.zv-stat { padding: .65rem .8rem; background: #fff; border: 1px solid var(--rsu-line); border-radius: 12px; }
+.zv-stat span { display: block; font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rsu-soft); }
+.zv-stat b { display: block; margin-top: .1rem; font-size: .95rem; color: var(--rsu-ink); overflow-wrap: anywhere; }
+.zv-block { margin-bottom: 1rem; }
+.zv-label { margin-bottom: .35rem; font-size: .7rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--rsu-muted); }
+.zv-block p { margin: 0; font-size: .88rem; }
+.zv-table { width: 100%; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.zv-table th { padding: .25rem .4rem; font-size: .68rem; text-transform: uppercase; color: var(--rsu-soft); border-bottom: 1px solid var(--rsu-line); }
+.zv-table td { padding: .25rem .4rem; border-bottom: 1px solid #eef2f7; }
+.zv-map { position: relative; min-height: 420px; }
+.zv-map #zvMap { position: absolute; inset: 0; }
+@media (max-width: 900px) {
+    .zv-body { grid-template-columns: 1fr; }
+    .zv-side { max-height: none; border-right: 0; border-bottom: 1px solid var(--rsu-line); }
+    .zv-map { height: 380px; }
+}

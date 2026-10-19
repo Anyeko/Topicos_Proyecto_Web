@@ -64,6 +64,18 @@ return [
         'date' => [
             'date_format' => 'Ingrese una fecha válida.',
         ],
+        'days' => [
+            'integer' => 'Los días solicitados deben ser un número entero.',
+            'min' => 'Solicite al menos :min día.',
+            'max' => 'Se pueden solicitar como máximo :max días por año.',
+        ],
+        'time_end' => [
+            'different' => 'La hora de término debe ser distinta a la de inicio.',
+        ],
+        'avg_waste' => [
+            'min' => 'Los residuos promedio no pueden ser negativos.',
+            'numeric' => 'Los residuos promedio deben ser un número (kilogramos por día).',
+        ],
         'time' => [
             'date_format' => 'Ingrese una hora válida (por ejemplo 08:30).',
         ],
@@ -113,6 +125,11 @@ return [
         'date' => 'fecha',
         'time' => 'hora',
         'notes' => 'notas',
+        'days' => 'días solicitados',
+        'department_id' => 'departamento',
+        'province_id' => 'provincia',
+        'district_id' => 'distrito',
+        'points' => 'perímetro',
         'photo' => 'foto',
         'time_start' => 'hora de inicio',
         'time_end' => 'hora de fin',

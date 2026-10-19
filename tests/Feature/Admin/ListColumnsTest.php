@@ -6,12 +6,16 @@ use App\Models\Brand;
 use App\Models\Attendance;
 use App\Models\BrandModel;
 use App\Models\Contract;
+use App\Models\District;
 use App\Models\Schedule;
 use App\Models\User;
 use App\Models\UserType;
+use App\Models\Vacation;
 use App\Models\Vehicle;
 use App\Models\VehicleColor;
 use App\Models\VehicleType;
+use App\Models\Zone;
+use Database\Seeders\UbigeoSeeder;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /** Todos los listados muestran cuándo se registró y cuándo se modificó cada registro. */
@@ -19,7 +23,7 @@ class ListColumnsTest extends AdminTestCase
 {
     public static function modules(): array
     {
-        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules', 'contracts', 'attendances'];
+        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules', 'contracts', 'attendances', 'vacations', 'zones'];
 
         return array_combine($modules, array_map(fn (string $module) => [$module], $modules));
     }
@@ -45,8 +49,32 @@ class ListColumnsTest extends AdminTestCase
                 'user_id' => $this->makePerson()->id, 'marked_at' => now()->subHour(),
                 'type' => Attendance::IN, 'status' => Attendance::PRESENT,
             ]),
-            default => null, // "usertypes": las funciones predefinidas ya existen
+            'vacations' => $this->createVacation(),
+            'zones' => $this->createZone(),
+            default => null, // "usertypes": los tipos predefinidos ya existen
         };
+    }
+
+    private function createVacation(): Vacation
+    {
+        $person = $this->makePerson();
+        Contract::create(['user_id' => $person->id, 'type' => Contract::PERMANENT, 'start_date' => '2025-01-01', 'salary' => 1500]);
+
+        return Vacation::create(['user_id' => $person->id, 'start_date' => '2026-04-13', 'end_date' => '2026-04-27', 'days' => 15]);
+    }
+
+    private function createZone(): Zone
+    {
+        $this->seed(UbigeoSeeder::class);
+        $district = District::with('province')->where('code', '140105')->firstOrFail();
+
+        $zone = Zone::create([
+            'name' => 'Centro', 'department_id' => $district->province->department_id,
+            'province_id' => $district->province_id, 'district_id' => $district->id,
+        ]);
+        $zone->syncPoints([[-6.7600, -79.8450], [-6.7560, -79.8450], [-6.7560, -79.8400], [-6.7600, -79.8400]]);
+
+        return $zone;
     }
 
     #[DataProvider('modules')]

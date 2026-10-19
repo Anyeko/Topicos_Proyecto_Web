@@ -40,6 +40,43 @@ class Schedule extends Model
             : $time >= $start || $time < $end;
     }
 
+    /**
+     * Turno que se cruza con el horario indicado, o null. Los turnos son cíclicos (de 24 h) y pueden cruzar la
+     * medianoche; que dos turnos terminen y empiecen a la misma hora NO es un cruce.
+     */
+    public static function conflictFor(string $start, string $end, ?int $ignoreId = null): ?self
+    {
+        $mine = self::segments($start, $end);
+
+        return static::query()
+            ->when($ignoreId, fn ($query) => $query->whereKeyNot($ignoreId))
+            ->orderBy('time_start')->get()
+            ->first(function (self $other) use ($mine) {
+                foreach (self::segments($other->time_start_short, $other->time_end_short) as [$from, $to]) {
+                    foreach ($mine as [$mineFrom, $mineTo]) {
+                        if ($from < $mineTo && $mineFrom < $to) {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            });
+    }
+
+    /**
+     * El horario como tramos en minutos desde las 00:00: uno solo, o dos si el turno cruza la medianoche.
+     *
+     * @return array<int, array{0: int, 1: int}>
+     */
+    private static function segments(string $start, string $end): array
+    {
+        $from = (int) substr($start, 0, 2) * 60 + (int) substr($start, 3, 2);
+        $to = (int) substr($end, 0, 2) * 60 + (int) substr($end, 3, 2);
+
+        return $from < $to ? [[$from, $to]] : [[$from, 1440], [0, $to]];
+    }
+
     /** Turno que corresponde a una hora, o null si ningún turno la cubre. */
     public static function forTime(CarbonInterface|string $time): ?self
     {

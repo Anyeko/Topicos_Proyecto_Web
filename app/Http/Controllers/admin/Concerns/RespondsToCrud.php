@@ -61,9 +61,7 @@ trait RespondsToCrud
         ?Closure $canDelete = null,
         bool $withDelete = true,
     ): DataTableAbstract {
-        return $table
-            ->editColumn('created_at', fn ($row) => $this->dateCell($row->created_at))
-            ->editColumn('updated_at', fn ($row) => $this->dateCell($row->updated_at))
+        return $this->withDateColumns($table)
             ->addColumn('actions', function ($row) use ($routeName, $extraButtons, $canDelete, $withDelete) {
                 $delete = match (true) {
                     ! $withDelete => '',
@@ -80,6 +78,15 @@ trait RespondsToCrud
                     . '</div>';
             })
             ->rawColumns(array_merge(['actions', 'created_at', 'updated_at'], $rawColumns));
+    }
+
+    /** Da formato de dos líneas (fecha y hora) a «created_at» y «updated_at» y las declara como HTML. */
+    protected function withDateColumns(DataTableAbstract $table): DataTableAbstract
+    {
+        return $table
+            ->editColumn('created_at', fn ($row) => $this->dateCell($row->created_at))
+            ->editColumn('updated_at', fn ($row) => $this->dateCell($row->updated_at))
+            ->rawColumns(['created_at', 'updated_at']);
     }
 
     /** Fecha legible con la hora atenuada debajo (01 oct 2026 / 21:39). */
