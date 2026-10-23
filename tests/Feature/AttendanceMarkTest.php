@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Attendance;
 use App\Models\Contract;
+use App\Models\Schedule;
 use App\Models\User;
 use App\Models\UserType;
 use Database\Seeders\ScheduleSeeder;
@@ -151,6 +152,38 @@ class AttendanceMarkTest extends TestCase
         Carbon::setTestNow('2026-10-05 12:30:00');
         Contract::create(['user_id' => $this->person->id, 'type' => Contract::PERMANENT, 'start_date' => '2026-01-01', 'salary' => 1500]);
         $this->mark()->assertOk()->assertJsonPath('warning', null);
+    }
+
+    public function test_the_response_warns_when_no_shift_covers_the_hour(): void
+    {
+        Contract::create(['user_id' => $this->person->id, 'type' => Contract::PERMANENT, 'start_date' => '2026-01-01', 'salary' => 1500]);
+        Schedule::query()->delete(); // sin turnos creados
+
+        $this->mark()
+            ->assertOk()
+            ->assertJsonPath('schedule', null)
+            ->assertJsonPath('warning', 'No hay un turno configurado para esta hora: la asistencia se registró sin turno. Avise a su supervisor.');
+
+        $this->assertDatabaseHas('attendances', ['user_id' => $this->person->id, 'schedule_id' => null, 'status' => 'presente']);
+    }
+
+    public function test_both_warnings_are_given_together_when_there_is_no_contract_and_no_shift(): void
+    {
+        Schedule::query()->delete();
+
+        $warning = $this->mark()->assertOk()->json('warning');
+
+        $this->assertStringContainsString('No tiene un contrato vigente.', $warning);
+        $this->assertStringContainsString('No hay un turno configurado para esta hora', $warning);
+    }
+
+    public function test_a_gap_between_shifts_is_reported_too(): void
+    {
+        // Mañana 6-7: a las 8:00 no hay turno.
+        Schedule::query()->delete();
+        Schedule::create(['name' => 'Mañana', 'time_start' => '06:00', 'time_end' => '07:00']);
+
+        $this->mark()->assertOk()->assertJsonPath('schedule', null);
     }
 
     public function test_the_marks_show_up_in_the_admin_attendance_list(): void

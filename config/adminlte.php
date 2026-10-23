@@ -792,6 +792,9 @@ return [
         ['header' => 'Programación'],
         ['text' => 'Turnos', 'route' => 'admin.schedules.index', 'icon' => 'bi bi-clock-history'],
         ['text' => 'Zonas', 'route' => 'admin.zones.index', 'icon' => 'bi bi-geo-alt'],
+        ['text' => 'Feriados', 'route' => 'admin.holidays.index', 'icon' => 'bi bi-flag'],
+        ['text' => 'Grupos de personal', 'route' => 'admin.staffgroups.index', 'icon' => 'bi bi-people'],
+        ['text' => 'Programación', 'route' => 'admin.programmings.index', 'icon' => 'bi bi-calendar-check'],
     ],
 
     /*
@@ -862,6 +865,8 @@ return [
         // The Datatables 'Buttons' extension, required by the 'with-buttons'
         // attribute of the datatable component. JSZip powers the excel export
         // and pdfmake the pdf one, drop them when you don't need those.
+        // Buttons 3.2.0 (with the colVis file) is the release that works with the
+        // DataTables 2.1.8 loaded above: Buttons 4.x needs DataTables 3.
 
         'DatatablesButtons' => [
             'active' => false,
@@ -869,22 +874,27 @@ return [
                 [
                     'type' => 'js',
                     'asset' => false,
-                    'location' => '//cdn.datatables.net/buttons/4.0.2/js/dataTables.buttons.min.js',
+                    'location' => '//cdn.datatables.net/buttons/3.2.0/js/dataTables.buttons.min.js',
                 ],
                 [
                     'type' => 'js',
                     'asset' => false,
-                    'location' => '//cdn.datatables.net/buttons/4.0.2/js/buttons.bootstrap5.min.js',
+                    'location' => '//cdn.datatables.net/buttons/3.2.0/js/buttons.bootstrap5.min.js',
                 ],
                 [
                     'type' => 'js',
                     'asset' => false,
-                    'location' => '//cdn.datatables.net/buttons/4.0.2/js/buttons.html5.min.js',
+                    'location' => '//cdn.datatables.net/buttons/3.2.0/js/buttons.html5.min.js',
                 ],
                 [
                     'type' => 'js',
                     'asset' => false,
-                    'location' => '//cdn.datatables.net/buttons/4.0.2/js/buttons.print.min.js',
+                    'location' => '//cdn.datatables.net/buttons/3.2.0/js/buttons.print.min.js',
+                ],
+                [
+                    'type' => 'js',
+                    'asset' => false,
+                    'location' => '//cdn.datatables.net/buttons/3.2.0/js/buttons.colVis.min.js',
                 ],
                 [
                     'type' => 'js',
@@ -904,7 +914,7 @@ return [
                 [
                     'type' => 'css',
                     'asset' => false,
-                    'location' => '//cdn.datatables.net/buttons/4.0.2/css/buttons.bootstrap5.min.css',
+                    'location' => '//cdn.datatables.net/buttons/3.2.0/css/buttons.bootstrap5.min.css',
                 ],
             ],
         ],

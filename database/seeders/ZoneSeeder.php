@@ -53,6 +53,11 @@ class ZoneSeeder extends Seeder
             if (! $record->coords()->exists()) {
                 $record->syncPoints($zone['points']);
             }
+
+            // El área se calcula de las coordenadas solo si falta: si alguien la ajustó, no se pisa.
+            if ($record->area_km2 === null) {
+                $record->update(['area_km2' => Zone::calculatedAreaKm2($record->points())]);
+            }
         }
     }
 }

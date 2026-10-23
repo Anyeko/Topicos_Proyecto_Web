@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** Turno de trabajo (mañana, tarde, noche). */
 class Schedule extends Model
@@ -11,6 +12,11 @@ class Schedule extends Model
     protected $table = 'schedules';
 
     protected $fillable = ['name', 'time_start', 'time_end', 'description'];
+
+    public function attendances(): HasMany
+    {
+        return $this->hasMany(Attendance::class);
+    }
 
     public function getTimeStartShortAttribute(): string
     {

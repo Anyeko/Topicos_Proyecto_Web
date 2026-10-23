@@ -30,6 +30,14 @@
             $picker.find('.picker-value').val(person.id).trigger('change');
         }
 
+        // Para llenar un selector desde el código (p. ej. al traer un grupo): persona {id, name, dni} o null para vaciarlo.
+        window.setPicker = function ($picker, person) {
+            $picker.find('.picker-input').val(person ? person.name + ' · ' + person.dni : '');
+            $picker.find('.picker-results').prop('hidden', true);
+            $picker.find('.picker-clear').prop('hidden', !person);
+            $picker.find('.picker-value').val(person ? person.id : '').trigger('change');
+        };
+
         $(document).on('input', '.person-picker .picker-input', function () {
             const $picker = $(this).closest('.person-picker');
             const term = this.value.trim();
@@ -46,7 +54,7 @@
 
             timer = setTimeout(function () {
                 const mine = ++lastRequest;
-                $.getJSON($picker.data('url'), { q: term }).done(function (people) {
+                $.getJSON($picker.data('url'), { q: term, type: $picker.data('type') || '' }).done(function (people) {
                     if (mine === lastRequest) {
                         showResults($picker, people);
                     }

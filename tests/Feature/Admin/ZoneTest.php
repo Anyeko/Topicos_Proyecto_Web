@@ -207,6 +207,141 @@ class ZoneTest extends AdminTestCase
         $this->postJson('/admin/zones', $this->zoneData(['points' => json_encode($this->box(-6.7600, -6.7560, -79.8450, -79.8400))]))->assertJsonValidationErrors('points');
     }
 
+    // ------------------------------------------------------------------ Área de la zona
+
+    public function test_the_area_is_calculated_from_the_perimeter_when_it_is_not_sent(): void
+    {
+        $this->postJson('/admin/zones', $this->zoneData())->assertOk();
+        $expected = ZoneGeometry::areaKm2($this->box(-6.7600, -6.7560, -79.8450, -79.8400));
+
+        $this->assertEqualsWithDelta($expected, Zone::firstOrFail()->area_km2, 6e-5);
+
+        // Un campo vacío (el usuario lo borró) también se calcula.
+        $this->postJson('/admin/zones', $this->zoneData(['name' => 'Otra', 'area_km2' => '', 'points' => json_encode($this->box(-6.7500, -6.7460, -79.8450, -79.8400))]))->assertOk();
+        $this->assertEqualsWithDelta(ZoneGeometry::areaKm2($this->box(-6.7500, -6.7460, -79.8450, -79.8400)), Zone::where('name', 'Otra')->firstOrFail()->area_km2, 6e-5);
+    }
+
+    public function test_the_area_typed_by_the_user_is_saved_and_does_not_change_the_drawing(): void
+    {
+        $points = $this->box(-6.7600, -6.7560, -79.8450, -79.8400);
+
+        $this->postJson('/admin/zones', $this->zoneData(['area_km2' => '0.5']))->assertOk();
+
+        $zone = Zone::with('coords')->firstOrFail();
+        $this->assertSame(0.5, $zone->area_km2);          // el valor del usuario, no el calculado
+        $this->assertCount(4, $zone->coords);              // el dibujo sigue igual
+        $this->assertEqualsWithDelta($points[0][0], $zone->points()[0][0], 1e-6);
+        $this->assertNotEqualsWithDelta(0.5, ZoneGeometry::areaKm2($points), 0.01); // y no coincide con lo calculado
+    }
+
+    public function test_editing_only_the_area_keeps_the_perimeter_and_redrawing_recalculates(): void
+    {
+        $this->postJson('/admin/zones', $this->zoneData())->assertOk();
+        $zone = Zone::firstOrFail();
+        $before = $zone->points();
+
+        // El usuario ajusta solo el área: el perímetro no cambia.
+        $this->putJson("/admin/zones/{$zone->id}", $this->zoneData(['area_km2' => '0.9']))->assertOk();
+        $zone->refresh()->load('coords');
+        $this->assertSame(0.9, $zone->area_km2);
+        $this->assertSame($before, $zone->points());
+
+        // Vuelve a dibujar (el formulario manda el área recalculada): se guarda la nueva.
+        $bigger = $this->box(-6.7600, -6.7540, -79.8450, -79.8400);
+        $calculated = round(ZoneGeometry::areaKm2($bigger), 4);
+        $this->putJson("/admin/zones/{$zone->id}", $this->zoneData(['area_km2' => (string) $calculated, 'points' => json_encode($bigger)]))->assertOk();
+        $this->assertEqualsWithDelta($calculated, $zone->fresh()->area_km2, 1e-9);
+    }
+
+    public function test_redrawing_without_sending_the_area_recalculates_it_on_the_server(): void
+    {
+        $this->postJson('/admin/zones', $this->zoneData(['area_km2' => '0.9']))->assertOk();
+        $zone = Zone::firstOrFail();
+
+        $bigger = $this->box(-6.7600, -6.7540, -79.8450, -79.8400);
+        $this->putJson("/admin/zones/{$zone->id}", $this->zoneData(['area_km2' => null, 'points' => json_encode($bigger)]))->assertOk();
+
+        $this->assertEqualsWithDelta(ZoneGeometry::areaKm2($bigger), $zone->fresh()->area_km2, 6e-5);
+    }
+
+    public function test_the_area_is_validated_in_spanish(): void
+    {
+        $this->postJson('/admin/zones', $this->zoneData(['area_km2' => '-1']))->assertJsonPath('errors.area_km2.0', 'El área no puede ser negativa.');
+        $this->postJson('/admin/zones', $this->zoneData(['area_km2' => 'grande']))
+            ->assertJsonPath('errors.area_km2.0', 'El área debe ser un número (kilómetros cuadrados).');
+        $this->postJson('/admin/zones', $this->zoneData(['area_km2' => '2000000']))->assertJsonValidationErrors('area_km2');
+
+        $this->assertDatabaseCount('zones', 0);
+    }
+
+    public function test_the_viewer_shows_the_saved_area_not_the_calculated_one(): void
+    {
+        $this->postJson('/admin/zones', $this->zoneData(['area_km2' => '9.9']))->assertOk();
+
+        $this->getJson('/admin/zones/' . Zone::firstOrFail()->id)
+            ->assertOk()->assertJsonPath('area_km2', 9.9)->assertJsonPath('area_ha', 990);
+    }
+
+    public function test_zones_without_a_saved_area_fall_back_to_the_calculated_one(): void
+    {
+        $zone = $this->createZone('Antigua', $this->box(-6.7700, -6.7600, -79.8500, -79.8400)); // creada sin área
+
+        $this->assertNull($zone->area_km2);
+        $this->assertEqualsWithDelta(1.228, $zone->displayAreaKm2(), 0.01);
+        $this->getJson("/admin/zones/{$zone->id}")->assertJsonPath('area_km2', fn ($a) => abs($a - 1.228) < 0.01);
+    }
+
+    public function test_the_zone_seeder_fills_the_area_and_keeps_an_adjusted_one(): void
+    {
+        $this->seed(ZoneSeeder::class);
+        $centro = Zone::where('name', 'Centro')->firstOrFail();
+
+        $this->assertEqualsWithDelta(ZoneGeometry::areaKm2($centro->points()), $centro->area_km2, 6e-5);
+
+        $centro->update(['area_km2' => 7.5]);
+        $this->seed(ZoneSeeder::class);
+
+        $this->assertSame(7.5, $centro->fresh()->area_km2);
+    }
+
+    // ------------------------------------------------------------------ Orden del formulario
+
+    public function test_the_form_shows_the_area_then_the_map_then_the_coordinates(): void
+    {
+        $html = $this->get('/admin/zones/create')->assertOk()->getContent();
+
+        $area = strpos($html, 'name="area_km2"');
+        $search = strpos($html, 'id="zoneSearch"');
+        $map = strpos($html, 'id="zoneMap"');
+        $coords = strpos($html, 'id="zoneCoords"');
+
+        $this->assertNotFalse($area);
+        $this->assertTrue($area < $search && $search < $map && $map < $coords, 'El orden debe ser: área, buscador, mapa y coordenadas.');
+        $this->assertStringContainsString('id="zoneAreaHa"', $html);  // equivalencia en hectáreas
+        $this->assertStringContainsString('id="zoneExpand"', $html);  // botón «Ampliar mapa»
+        $this->assertStringContainsString('id="zoneMapWrap"', $html);
+        $this->assertStringNotContainsString('Puede ajustarla', $html); // el texto explicativo se quitó
+    }
+
+    public function test_the_expanded_map_has_its_own_editable_area_field_that_is_not_submitted(): void
+    {
+        $html = $this->get('/admin/zones/create')->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/<input[^>]*id="zmwAreaInput"[^>]*>/', $html);
+        $this->assertDoesNotMatchRegularExpression('/<input[^>]*id="zmwAreaInput"[^>]*name=/', $html); // sin name: no viaja al servidor
+        $this->assertSame(1, substr_count($html, 'name="area_km2"'));                                    // un solo campo se guarda
+        $this->assertTrue(strpos($html, 'id="zoneMapWrap"') < strpos($html, 'id="zmwAreaInput"'));      // y está dentro del mapa ampliable
+    }
+
+    public function test_the_edit_form_loads_the_saved_area(): void
+    {
+        $this->postJson('/admin/zones', $this->zoneData(['area_km2' => '0.5']))->assertOk();
+
+        $html = $this->get('/admin/zones/' . Zone::firstOrFail()->id . '/edit')->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/name="area_km2"[^>]*value="0\.5000"|value="0\.5000"[^>]*name="area_km2"/', $html);
+    }
+
     // ------------------------------------------------------------------ Editar y eliminar
 
     public function test_a_zone_can_be_edited_and_its_perimeter_replaced(): void
@@ -292,7 +427,7 @@ class ZoneTest extends AdminTestCase
     {
         $zone = $this->createZone('Centro', $this->box(-6.7700, -6.7600, -79.8500, -79.8400));
 
-        $this->assertEqualsWithDelta(ZoneGeometry::areaKm2($this->box(-6.7700, -6.7600, -79.8500, -79.8400)), $zone->areaKm2(), 1e-6);
+        $this->assertEqualsWithDelta(ZoneGeometry::areaKm2($this->box(-6.7700, -6.7600, -79.8500, -79.8400)), $zone->areaKm2(), 5e-5); // redondeada a 4 decimales
     }
 
     public function test_the_cascading_selects_list_provinces_and_districts(): void

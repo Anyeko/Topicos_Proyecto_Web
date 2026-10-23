@@ -13,6 +13,15 @@
     </div>
     <div class="col-12"><div class="form-text mt-0">Formato de 24 horas. Si el turno termina después de medianoche, indique la hora del día siguiente. Los turnos no pueden cruzarse entre sí.</div></div>
 </div>
+@if (isset($schedule) && $schedule->attendances_count)
+    <div class="rules-note mb-3">
+        <div class="rn-title"><i class="bi bi-info-circle"></i> Este turno ya tiene asistencias</div>
+        <p class="mb-0">
+            Tiene <b>{{ $schedule->attendances_count }}</b> {{ $schedule->attendances_count === 1 ? 'asistencia registrada' : 'asistencias registradas' }}.
+            Si cambia su horario, esas asistencias <b>conservan este turno</b> (quedan como historial); las nuevas usarán el horario nuevo.
+        </p>
+    </div>
+@endif
 <div class="mb-1">
     {!! Form::label('description', 'Descripción', ['class' => 'form-label']) !!}
     {!! Form::textarea('description', null, ['class' => 'form-control', 'placeholder' => 'Zonas o servicios que cubre este turno', 'rows' => 3]) !!}

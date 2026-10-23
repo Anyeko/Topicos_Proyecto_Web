@@ -55,7 +55,7 @@ Se leen de `public/images/` si existen; si no, se usa un logo de respaldo (`logo
 
 Pruebas: `php artisan test` (usan SQLite en memoria).
 
-## Avance actual (Avances 01 a 03 del curso)
+## Avance actual (Avances 01 a 04 del curso)
 
 | Módulo | Contenido |
 |---|---|
@@ -66,10 +66,13 @@ Pruebas: `php artisan test` (usan SQLite en memoria).
 | Personal | CRUD con DNI (8 dígitos), tipo de personal, nombres, apellidos, fecha de nacimiento (mayor de edad), teléfono (opcional), correo, estado (activo/inactivo), contraseña, dirección (mín. 10 caracteres), foto y licencia de conducir (una letra y 8 números; obligatoria para conductores) |
 | Contratos | CRUD de contratos Permanente, Nombrado (solo fecha de inicio) o Temporal (inicio y fin, máx. 75 días) con salario y estado. Se **desactivan** en lugar de eliminarse. Reglas: una persona no puede tener dos contratos activos a la vez ni solapados, y entre dos temporales deben pasar al menos 2 meses. Las fechas se validan en orden (primero el inicio; la de fin solo se avisa cuando el inicio ya es válido) y con aviso mientras se editan. Solo el personal con contrato activo podrá asignarse en la programación (`User::contractOn()`) |
 | Asistencias | Listado con filtro por fechas (abre en el día de hoy) y por personal; alta, edición y eliminación. El **turno** se elige solo según la hora y el **tipo** (entrada/salida) según el orden de las marcaciones de la persona; al editar o eliminar se recalcula. La ficha de la persona muestra sus registros del día y si tiene contrato vigente |
-| Módulo de marcación | Página pública `/marcacion` (botón en Asistencias) donde el personal marca con su DNI y contraseña; fecha, hora, turno y tipo son automáticos. Bloquea tras 5 intentos fallidos por minuto |
+| Módulo de marcación | Página pública `/marcacion` (botón en Asistencias) donde el personal marca con su DNI y contraseña; fecha, hora, turno y tipo son automáticos (si ningún turno cubre la hora, se registra igual y se avisa). Bloquea tras 5 intentos fallidos por minuto |
 | Vacaciones | Solicitudes con personal, días solicitados, fecha de inicio, fecha de fin (se calcula sola: inicio + días − 1) y notas; nacen **pendientes**. Se **aprueban** (descuentan sus días del año; 30 por persona y año), **rechazan** (no descuentan), editan o eliminan; solo las pendientes admiten cambios. Solo el personal con contrato nombrado o permanente puede solicitar; no se cruzan con otras solicitudes pendientes o aprobadas y deben terminar dentro del mismo año. El formulario muestra el contrato y los días disponibles de la persona. Las aprobadas sacan a la persona de la programación (`User::isOnVacationOn()`, `User::isAvailableOn()`) |
-| Turnos | CRUD de turnos (nombre, hora de inicio, hora de término y descripción; se admiten turnos que cruzan la medianoche); de ellos sale el turno de cada asistencia. **Dos turnos no pueden cruzarse** (terminar y empezar a la misma hora sí se permite), con aviso mientras se escriben las horas |
-| Zonas | CRUD de zonas con ubigeo (departamento → provincia → distrito, por defecto Lambayeque / Chiclayo / José Leonardo Ortiz), descripción, residuos promedio (kg/día) y estado. El **perímetro** se traza en un mapa (Leaflet + Leaflet.draw sobre OpenStreetMap): al dibujar el polígono se llenan las coordenadas en el formulario, donde también se pueden escribir, corregir o eliminar. El mapa muestra en rojo las zonas ya creadas de referencia, tiene buscador de direcciones acotado al distrito y avisa en vivo si el perímetro queda encima de otra zona (más del 5 % de la más pequeña), se cruza consigo mismo o cae fuera del Perú. El listado tiene un visor del perímetro con puntos, residuos, área y coordenadas |
+| Turnos | CRUD de turnos (nombre, hora de inicio, hora de término y descripción; se admiten turnos que cruzan la medianoche); de ellos sale el turno de cada asistencia. **Dos turnos no pueden cruzarse** (terminar y empezar a la misma hora sí se permite), con aviso mientras se escriben las horas. Al editar un turno que ya tiene asistencias se avisa de que esas asistencias conservan el turno con el que se registraron |
+| Zonas | CRUD de zonas con ubigeo (departamento → provincia → distrito, por defecto Lambayeque / Chiclayo / José Leonardo Ortiz), descripción, residuos promedio (kg/día) y estado. El **perímetro** se traza en un mapa (Leaflet + Leaflet.draw sobre OpenStreetMap), que se puede **ampliar** a casi pantalla completa para dibujar con comodidad: al dibujar el polígono se llenan las coordenadas (debajo del mapa), donde también se pueden escribir, corregir o eliminar. El **área** (km²) se calcula sola mientras se dibuja, punto por punto, y se muestra en un campo (arriba del mapa, con su equivalencia en hectáreas) que el usuario puede ajustar **sin cambiar el dibujo**; si vuelve a modificar el dibujo, se recalcula (la fórmula está en `ZoneGeometry` y se repite en JavaScript). El mapa muestra en rojo las zonas ya creadas de referencia, tiene buscador de direcciones acotado al distrito y avisa en vivo si el perímetro queda encima de otra zona (más del 5 % de la más pequeña), se cruza consigo mismo o cae fuera del Perú. El listado tiene un visor del perímetro con puntos, residuos, el área guardada y las coordenadas, y el botón **Ver mapa de zonas** abre el *explorador de zonas geográficas*: todas las zonas en un mismo mapa (un color por zona, las inactivas en gris), con filtros de departamento, provincia y distrito, estadísticas (zonas encontradas, activas y total de puntos), leyenda, el límite del distrito (OpenStreetMap) y, al tocar una zona, su nombre, estado, puntos y descripción |
+| Feriados | Listado con resumen (total, activos, próximos en 30 días y año actual), filtros por fechas y estado, y alta, edición y eliminación (fecha única, descripción y estado). El estado se puede **activar o desactivar desde el botón de la fila**, sin abrir la edición. **Cargar feriados Perú** agrega los 16 feriados oficiales del año en curso (los de Semana Santa se calculan; los ya registrados no se tocan). Los feriados **activos** afectan la programación: por defecto ese día no se generan recorridos (se avisa cuáles se omiten) salvo que, al programar, se marque **«Programar también en días feriados»**; los **inactivos** no se consideran en ninguna validación |
+| Grupos de personal | Plantillas para programar más rápido: nombre, turno, zona, vehículo, días de la semana y, de forma **opcional**, conductor y ayudantes (según la capacidad del vehículo: 1 conductor + capacidad − 1 ayudantes). Al elegir cada persona se avisa si está disponible. **Una misma zona no puede tener dos grupos activos con el mismo turno y algún día en común** (sí con otros días u otro turno); que una persona esté también en otro grupo del mismo turno y días solo se avisa |
+| Programación | Una fila por día programado (zona, turno, vehículo, conductor y ayudantes). **Nueva programación**: rango de fechas + grupo; al elegir el grupo se traen su turno, vehículo, días y personal, y se puede **cambiar todo** (también el turno y el vehículo) antes de generar. **Validar disponibilidad** es obligatorio para guardar: avisa de personal sin contrato vigente o con vacaciones aprobadas, personas ya programadas ese día, vehículo ocupado en el mismo turno, capacidad del vehículo y tipo de personal, y sugiere reemplazos («Reemplazar a X con Y»); guardar vuelve a validar. Si la zona **ya tiene programación en ese turno** en alguno de los días, esos días **se omiten** con una advertencia (no se duplican y se completan solo los que faltan). **Programación masiva** valida y guarda varios grupos a la vez (un grupo con errores se corrige o se quita de la selección). Cada programación se puede **modificar** (con historial), **eliminar**, ver en **detalle** con su **historial de cambios** y **finalizar** (solo desde su fecha y con la asistencia del día de todo el personal). El listado **abre en el día de hoy** (lo programado para el día), se filtra por fechas, zona y turno y se exporta a Excel, PDF o impresión |
 
 Los CRUD siguen el patrón del proyecto de referencia (listado con DataTables server-side, formularios cargados por AJAX y
 confirmaciones con SweetAlert2), con un diseño propio: formularios en un panel lateral y tablas limpias; el tema está en
@@ -88,6 +91,17 @@ Convenciones:
   agregan sus provincias y distritos en ese seeder. `ZoneSeeder` crea cinco zonas de referencia (Norte, Oeste, Centro, Este y
   Sur) dentro del límite oficial de José Leonardo Ortiz; son sectores **aproximados** del casco urbano, no el sectorizado
   oficial de la municipalidad, y se pueden editar o reemplazar desde el módulo de zonas.
+- Zonas: `zones.area_km2` guarda el área que ve el usuario (puede haberla ajustado); `Zone::calculatedAreaKm2()` la calcula de las
+  coordenadas y se usa como respaldo si llega vacía. La migración `add_area_to_zones_table` rellena las zonas que ya existían.
+- Programación (`ProgrammingPlanner`): es el mismo cálculo para la programación individual, la masiva y la modificación de un día. Una
+  persona solo puede salir en una programación por día (sea cual sea el turno); un vehículo, en una por turno; una zona, en una por
+  turno y día (al programar un rango los días repetidos se omiten; al modificar un día es un error). Los días del rango salen de
+  los días de la semana elegidos menos los feriados activos (salvo «Programar también en días feriados»). Las tablas son `holidays`, `staffgroups` +
+  `staffgroupassistants`, y `programmings` + `programmingassistants` + `programmingchanges` (historial). Los grupos son solo la
+  plantilla: si se elimina uno, sus programaciones se conservan. Los feriados oficiales están en `PeruHolidays`.
+- Listado de programaciones: se arma en el navegador (DataTables recibe todas las filas del rango de fechas elegido) para que
+  Excel, PDF e Imprimir saquen todo lo filtrado; la extensión Buttons está fijada en la 3.2.0 (`config/adminlte.php`) porque la
+  4.x exige DataTables 3.
 - Vacaciones: el año de una solicitud es el de su fecha de inicio; los días disponibles son 30 menos los aprobados de ese año.
 - Asistencia: una entrada abierta (hace ≤ 16 h) hace que la siguiente marcación sea la salida; si no, es una entrada.
   Así se alterna aunque el turno de noche cruce la medianoche. Las ausencias no tienen tipo ni cuentan para la alternancia.
@@ -102,10 +116,9 @@ El mapa usa Leaflet y Leaflet.draw desde un CDN y los mosaicos de OpenStreetMap,
 
 ## Hoja de ruta
 
-1. **Zonas y rutas**: «Ver mapa de zonas» (todas las zonas en un mismo mapa) y rutas por zona con punto de partida y fin.
-2. **Programación**: alta individual y masiva, validaciones (personal con contrato activo y sin vacaciones aprobadas
-   —`User::isAvailableOn()`—, sin cruces de turno/vehículo/personal), precarga por zona, inicio del recorrido solo si el
-   personal asistió, reemplazo por alguien del mismo tipo con contrato y asistencia del día, y vehículos retén.
+1. **Zonas y rutas**: rutas por zona con punto de partida y fin.
+2. **Programación**: inicio del recorrido solo si el personal asistió, reemplazo por alguien del mismo tipo con contrato y
+   asistencia del día, y vehículos retén.
 3. **API móvil** (`routes/api.php`, Laravel Sanctum) y **app móvil** con React Native + Expo: perfil de personal
    (asistencia, programación del día, recorrido, GPS, compactadas) y perfil ciudadano (horario y ubicación del
    camión por sector).

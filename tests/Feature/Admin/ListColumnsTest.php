@@ -7,6 +7,7 @@ use App\Models\Attendance;
 use App\Models\BrandModel;
 use App\Models\Contract;
 use App\Models\District;
+use App\Models\Holiday;
 use App\Models\Schedule;
 use App\Models\User;
 use App\Models\UserType;
@@ -19,11 +20,11 @@ use Database\Seeders\UbigeoSeeder;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /** Todos los listados muestran cuándo se registró y cuándo se modificó cada registro. */
-class ListColumnsTest extends AdminTestCase
+class ListColumnsTest extends ProgrammingTestCase
 {
     public static function modules(): array
     {
-        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules', 'contracts', 'attendances', 'vacations', 'zones'];
+        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules', 'contracts', 'attendances', 'vacations', 'zones', 'holidays', 'staffgroups', 'programmings'];
 
         return array_combine($modules, array_map(fn (string $module) => [$module], $modules));
     }
@@ -51,6 +52,9 @@ class ListColumnsTest extends AdminTestCase
             ]),
             'vacations' => $this->createVacation(),
             'zones' => $this->createZone(),
+            'holidays' => Holiday::create(['date' => '2027-05-01', 'description' => 'Día del Trabajo', 'status' => true]),
+            'staffgroups' => $this->group(),
+            'programmings' => $this->programming($this->group()),
             default => null, // "usertypes": los tipos predefinidos ya existen
         };
     }

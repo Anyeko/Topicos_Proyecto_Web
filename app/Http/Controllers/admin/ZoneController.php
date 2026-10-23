@@ -41,8 +41,8 @@ class ZoneController extends Controller
                 ->editColumn('description', fn (Zone $zone) => filled($zone->description) ? $zone->description : '—')
                 ->editColumn('coords_count', fn (Zone $zone) => '<span class="pill">' . $zone->coords_count . ' puntos</span>')
                 ->editColumn('status', fn (Zone $zone) => $zone->status
-                    ? '<span class="status status-ok">Activa</span>'
-                    : '<span class="status status-off">Inactiva</span>')
+                    ? '<span class="status status-on">Activa</span>'
+                    : '<span class="status status-bad">Inactiva</span>')
                 // Subconsultas en lugar de JOIN: el JOIN pisaría las columnas «name» y «created_at» de la zona.
                 ->orderColumn('district.name', fn ($query, $dir) => $query->orderBy(
                     District::select('name')->whereColumn('districts.id', 'zones.district_id'), $dir))
@@ -60,14 +60,73 @@ class ZoneController extends Controller
             )->make(true);
         }
 
-        return view('admin.zones.index');
+        return view('admin.zones.index', ['explorer' => $this->explorerData()]);
+    }
+
+    /**
+     * Zonas para el explorador de mapas («Ver mapa de zonas»), filtradas por ubicación. Sin filtros trae todas;
+     * cada filtro (departamento, provincia, distrito) acota más.
+     */
+    public function map(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'department_id' => ['nullable', 'integer'],
+            'province_id' => ['nullable', 'integer'],
+            'district_id' => ['nullable', 'integer'],
+        ]);
+
+        $zones = Zone::with('coords')
+            ->when(! empty($filters['department_id']), fn (Builder $q) => $q->where('department_id', $filters['department_id']))
+            ->when(! empty($filters['province_id']), fn (Builder $q) => $q->where('province_id', $filters['province_id']))
+            ->when(! empty($filters['district_id']), fn (Builder $q) => $q->where('district_id', $filters['district_id']))
+            ->orderBy('name')->get();
+
+        // «José Leonardo Ortiz, Chiclayo, Lambayeque»: el lugar más específico elegido y lo que lo contiene.
+        $place = match (true) {
+            ! empty($filters['district_id']) => District::with('province.department')->find($filters['district_id']),
+            ! empty($filters['province_id']) => Province::with('department')->find($filters['province_id']),
+            ! empty($filters['department_id']) => Department::find($filters['department_id']),
+            default => null,
+        };
+
+        $names = [];
+
+        for ($level = $place; $level; $level = $level->province ?? $level->department ?? null) {
+            $names[] = $level->name;
+        }
+
+        return response()->json([
+            'place' => implode(', ', $names),
+            'zones' => $zones->map(fn (Zone $zone) => [
+                'id' => $zone->id,
+                'name' => $zone->name,
+                'description' => $zone->description,
+                'status' => $zone->status,
+                'points' => $zone->points(),
+            ])->values(),
+        ]);
+    }
+
+    /** Selectores del explorador de mapas: parte del distrito por defecto (el mismo que propone el formulario). */
+    private function explorerData(): array
+    {
+        $default = District::with('province')->where('code', self::DEFAULT_DISTRICT)->first();
+        $departmentId = $default?->province->department_id;
+        $provinceId = $default?->province_id;
+
+        return [
+            'departments' => Department::has('provinces')->orderBy('name')->pluck('name', 'id'),
+            'provinces' => Province::where('department_id', $departmentId)->orderBy('name')->pluck('name', 'id'),
+            'districts' => District::where('province_id', $provinceId)->orderBy('name')->pluck('name', 'id'),
+            'selected' => ['department' => $departmentId, 'province' => $provinceId, 'district' => $default?->id],
+        ];
     }
 
     /** Datos de la zona para el visor del mapa (JSON). */
     public function show(Zone $zone): JsonResponse
     {
         $zone->load(['department', 'province', 'district', 'coords']);
-        $area = $zone->areaKm2();
+        $area = $zone->displayAreaKm2();
 
         return response()->json([
             'id' => $zone->id,
@@ -79,7 +138,7 @@ class ZoneController extends Controller
             'province' => $zone->province->name,
             'district' => $zone->district->name,
             'points' => $zone->points(),
-            'area_km2' => round($area, 3),
+            'area_km2' => round($area, 4),
             'area_ha' => round($area * 100, 2),
         ]);
     }
@@ -199,6 +258,8 @@ class ZoneController extends Controller
             'district_id' => $data['district_id'],
             'description' => filled($data['description'] ?? null) ? trim($data['description']) : null,
             'avg_waste' => $data['avg_waste'] ?? null,
+            // El usuario puede ajustar el área sin cambiar el dibujo; si la deja vacía se calcula con las coordenadas.
+            'area_km2' => $data['area_km2'] ?? Zone::calculatedAreaKm2($data['points']),
             'status' => (bool) $data['status'],
         ];
     }
@@ -215,6 +276,7 @@ class ZoneController extends Controller
             'district_id' => [$presence, 'exists:districts,id'],
             'description' => ['nullable', 'string', 'max:1000'],
             'avg_waste' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
+            'area_km2' => ['nullable', 'numeric', 'min:0', 'max:1300000'], // más que todo el Perú (≈ 1,29 millones de km²)
             'status' => [$presence, 'boolean'],
             'points' => [$presence, 'array'],
         ];
@@ -224,7 +286,7 @@ class ZoneController extends Controller
             'points.array' => 'Dibuje el perímetro de la zona en el mapa (mínimo 3 coordenadas).',
         ];
 
-        return ValidatorFacade::make($request->all(), $rules, $messages, ['avg_waste' => 'residuos promedio'])
+        return ValidatorFacade::make($request->all(), $rules, $messages, ['avg_waste' => 'residuos promedio', 'area_km2' => 'área'])
             ->after(function (Validator $validator) use ($request, $zone, $strict) {
                 $this->checkUbigeo($validator, $request);
                 $this->checkPerimeter($validator, $request, $zone, $strict);

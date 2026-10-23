@@ -33,14 +33,49 @@
 
 <div class="form-section">Perímetro de la zona</div>
 
-<div class="zone-search">
-    <label class="form-label" for="zoneSearch">Buscar dirección dentro del distrito</label>
-    <div class="input-group">
-        <input type="text" id="zoneSearch" class="form-control" autocomplete="off"
-            placeholder="Escriba una dirección o institución (ej. Av. Chiclayo, Mercado Modelo)">
-        <button type="button" class="btn btn-ghost" id="zoneSearchBtn" title="Buscar en el mapa"><i class="bi bi-search"></i></button>
+{{-- El área va arriba del mapa para verla cambiar mientras se dibuja; el usuario puede ajustarla sin que cambie el dibujo. --}}
+<div class="row g-3 mb-3">
+    <div class="col-sm-6">
+        {!! Form::label('area_km2', 'Área de la zona (km²)', ['class' => 'form-label']) !!}
+        {!! Form::number('area_km2', isset($zone) ? number_format($zone->displayAreaKm2(), 4, '.', '') : null, ['class' => 'form-control', 'id' => 'zoneArea', 'step' => 'any', 'min' => 0, 'placeholder' => 'Se calcula al dibujar']) !!}
+        <div class="form-text area-ha" id="zoneAreaHa"></div>
     </div>
-    <div class="zone-results" id="zoneSearchResults" hidden></div>
+</div>
+
+{{-- Mapa interactivo con su buscador. «Ampliar mapa» lo abre a pantalla casi completa (clase is-expanded) para dibujar con comodidad. --}}
+<div class="zone-map-wrap" id="zoneMapWrap">
+    <div class="zmw-bar">
+        <div class="zmw-title"><i class="bi bi-pentagon me-1"></i>Dibuje el perímetro de la zona</div>
+        <div class="zmw-stats" id="zmwCount">0 coordenadas</div>
+        {{-- Misma área que el campo de arriba (se mantienen iguales); sin «name», para que solo viaje el campo del formulario. --}}
+        <div class="zmw-area">
+            <label for="zmwAreaInput">Área (km²)</label>
+            <input type="number" id="zmwAreaInput" class="form-control form-control-sm" step="any" min="0" placeholder="—">
+            <span class="area-ha" id="zmwAreaHa"></span>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="zoneCollapse"><i class="bi bi-check2 me-1"></i>Listo</button>
+    </div>
+
+    <div class="zone-search">
+        <label class="form-label" for="zoneSearch">Buscar dirección dentro del distrito</label>
+        <div class="input-group">
+            <input type="text" id="zoneSearch" class="form-control" autocomplete="off"
+                placeholder="Escriba una dirección o institución (ej. Av. Chiclayo, Mercado Modelo)">
+            <button type="button" class="btn btn-ghost" id="zoneSearchBtn" title="Buscar en el mapa"><i class="bi bi-search"></i></button>
+        </div>
+        <div class="zone-results" id="zoneSearchResults" hidden></div>
+    </div>
+
+    <div class="zmw-head">
+        <label class="form-label" for="zoneMap">Mapa interactivo de la zona</label>
+        <button type="button" class="btn btn-ghost btn-sm" id="zoneExpand" title="Abrir el mapa a pantalla casi completa">
+            <i class="bi bi-arrows-fullscreen me-1"></i>Ampliar mapa
+        </button>
+    </div>
+    <div id="zoneMap" class="zone-map"
+        data-refs="{{ json_encode($references) }}"
+        data-points="{{ json_encode(isset($zone) ? $zone->points() : []) }}"></div>
+    <div class="form-text zmw-help">Las zonas ya creadas se muestran en rojo como referencia. Dibuje o ajuste el perímetro directamente en el mapa.</div>
 </div>
 
 <div class="coords-head">
@@ -56,13 +91,5 @@
 
 {{-- El perímetro viaja en este campo como texto JSON ([[latitud, longitud], ...]); los avisos de error se muestran debajo. --}}
 <input type="hidden" name="points" id="zonePoints" value="{{ json_encode(isset($zone) ? $zone->points() : []) }}">
-
-<div class="zone-map-wrap">
-    <label class="form-label" for="zoneMap">Mapa interactivo de la zona</label>
-    <div id="zoneMap" class="zone-map"
-        data-refs="{{ json_encode($references) }}"
-        data-points="{{ json_encode(isset($zone) ? $zone->points() : []) }}"></div>
-    <div class="form-text">Las zonas ya creadas se muestran en rojo como referencia. Dibuje o ajuste el perímetro directamente en el mapa.</div>
-</div>
 
 <script>window.zoneFormReady && window.zoneFormReady();</script>

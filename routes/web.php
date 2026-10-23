@@ -5,8 +5,11 @@ use App\Http\Controllers\admin\BrandController;
 use App\Http\Controllers\admin\AttendanceController;
 use App\Http\Controllers\admin\BrandModelController;
 use App\Http\Controllers\admin\ContractController;
+use App\Http\Controllers\admin\HolidayController;
 use App\Http\Controllers\admin\PersonnelController;
+use App\Http\Controllers\admin\ProgrammingController;
 use App\Http\Controllers\admin\ScheduleController;
+use App\Http\Controllers\admin\StaffGroupController;
 use App\Http\Controllers\admin\UserTypeController;
 use App\Http\Controllers\admin\VehicleColorController;
 use App\Http\Controllers\admin\VehicleController;
@@ -74,6 +77,24 @@ Route::middleware([
         Route::get('ubigeo/provinces', [ZoneController::class, 'provinces'])->name('ubigeo.provinces');
         Route::get('ubigeo/districts', [ZoneController::class, 'districts'])->name('ubigeo.districts');
         Route::post('zones/check/{zone?}', [ZoneController::class, 'check'])->name('zones.check');
+        Route::get('zones/map', [ZoneController::class, 'map'])->name('zones.map'); // antes del resource: «map» no es una zona
         Route::resource('zones', ZoneController::class);
+
+        Route::post('holidays/load', [HolidayController::class, 'load'])->name('holidays.load');
+        Route::post('holidays/check/{holiday?}', [HolidayController::class, 'check'])->name('holidays.check');
+        Route::post('holidays/{holiday}/toggle', [HolidayController::class, 'toggle'])->name('holidays.toggle');
+        Route::resource('holidays', HolidayController::class)->except('show');
+
+        Route::post('staffgroups/check/{staffgroup?}', [StaffGroupController::class, 'check'])->name('staffgroups.check');
+        Route::resource('staffgroups', StaffGroupController::class)->except('show');
+
+        Route::controller(ProgrammingController::class)->group(function () {
+            Route::get('programmings/mass', 'massCreate')->name('programmings.mass');
+            Route::post('programmings/mass', 'massStore')->name('programmings.mass.store');
+            Route::post('programmings/mass/validate', 'massValidate')->name('programmings.mass.validate');
+            Route::post('programmings/validate/{programming?}', 'validatePlan')->name('programmings.validate');
+            Route::post('programmings/{programming}/finish', 'finish')->name('programmings.finish');
+        });
+        Route::resource('programmings', ProgrammingController::class);
     });
 });

@@ -93,7 +93,10 @@ class AttendanceMarkController extends Controller
             'name' => $user->full_name,
             'time' => $now->format('H:i'),
             'schedule' => $schedule?->name,
-            'warning' => $user->contractOn($now) ? null : 'No tiene un contrato vigente. Avise a su supervisor.',
+            'warning' => implode(' ', array_filter([
+                $user->contractOn($now) ? null : 'No tiene un contrato vigente. Avise a su supervisor.',
+                $schedule ? null : 'No hay un turno configurado para esta hora: la asistencia se registró sin turno. Avise a su supervisor.',
+            ])) ?: null,
         ]);
     }
 }

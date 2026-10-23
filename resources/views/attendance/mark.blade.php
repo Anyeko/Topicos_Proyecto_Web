@@ -115,7 +115,7 @@
                     const data = await response.json().catch(function () { return {}; });
 
                     if (response.ok) {
-                        show('ok', data.message + ' · ' + data.time, data.name + (data.schedule ? ' · Turno ' + data.schedule : ''), data.warning);
+                        show('ok', data.message + ' · ' + data.time, data.name + (data.schedule ? ' · Turno ' + data.schedule : ' · Sin turno'), data.warning);
                         form.reset();
                         dni.focus();
                     } else if (response.status === 409) {

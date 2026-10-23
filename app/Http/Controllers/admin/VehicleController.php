@@ -156,9 +156,9 @@ class VehicleController extends Controller
     private function statusColor(int $status): string
     {
         return match ($status) {
-            Vehicle::STATUS_AVAILABLE => 'ok',
+            Vehicle::STATUS_AVAILABLE => 'on',
             Vehicle::STATUS_MAINTENANCE => 'warn',
-            default => 'off',
+            default => 'bad',
         };
     }
 }

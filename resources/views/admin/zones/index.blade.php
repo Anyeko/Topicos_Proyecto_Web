@@ -11,6 +11,7 @@
         'title' => 'Zonas',
         'lead' => 'Áreas de recolección dibujadas en el mapa; se usarán para armar las programaciones.',
         'button' => 'Nueva zona',
+        'extra' => '<button type="button" class="btn btn-outline-primary" id="btnZoneMap"><i class="bi bi-map me-1"></i>Ver mapa de zonas</button>',
     ])
 
     <div class="card">
@@ -35,6 +36,8 @@
     </div>
 
     @include('admin.partials.crud-drawer', ['size' => 'drawer-xl'])
+
+    @include('admin.zones.partials.explorer')
 
     {{-- Visor del perímetro de una zona --}}
     <div class="modal fade" id="zoneViewer" tabindex="-1" aria-labelledby="zvTitle" aria-hidden="true">
@@ -189,9 +192,73 @@
                     }
                 }
 
+                // ---- Área ------------------------------------------------------------------------------------
+                // Misma fórmula que el servidor (ZoneGeometry::areaSquareMeters): los grados se pasan a metros en un plano
+                // local (según la latitud media) y se aplica la fórmula del área de un polígono.
+                const EARTH_RADIUS = 6371008.8;
+
+                function areaKm2Of(pts) {
+                    if (pts.length < 3) {
+                        return 0;
+                    }
+                    const lat0 = (pts.reduce((sum, p) => sum + p[0], 0) / pts.length) * Math.PI / 180;
+                    const plane = pts.map((p) => [p[1] * Math.PI / 180 * EARTH_RADIUS * Math.cos(lat0), p[0] * Math.PI / 180 * EARTH_RADIUS]);
+                    let sum = 0;
+                    plane.forEach(function (p, i) {
+                        const q = plane[(i + 1) % plane.length];
+                        sum += p[0] * q[1] - q[0] * p[1];
+                    });
+
+                    return Math.abs(sum) / 2 / 1e6;
+                }
+
+                const $area = $('#zoneArea');
+
+                // El mapa ampliado tiene su propio campo de área (barra superior): los dos campos muestran siempre el mismo
+                // valor, y se puede ajustar desde cualquiera de los dos.
+                const $barArea = $('#zmwAreaInput');
+
+                function showAreaHa() {
+                    const km2 = parseFloat($area.val());
+                    $('#zoneAreaHa, #zmwAreaHa').text(isNaN(km2) ? '' : 'Equivale a ≈ ' + (km2 * 100).toLocaleString('es-PE', { maximumFractionDigits: 2 }) + ' ha');
+                    if (!$barArea.is(':focus')) {
+                        $barArea.val($area.val());
+                    }
+                }
+
+                // Cantidad de coordenadas, en el formulario y en la barra del mapa ampliado.
+                function refreshStats(pts) {
+                    const n = pts.length;
+                    $('#zoneCount, #zmwCount').text(n + (n === 1 ? ' coordenada' : ' coordenadas'));
+                }
+
+                // El campo de área se llena con el cálculo. El usuario puede escribir otro valor sin que cambie el dibujo
+                // (ningún evento va del campo al mapa); cada vez que cambia el dibujo se recalcula y reemplaza lo escrito.
+                function setCalculatedArea(pts) {
+                    $area.val(pts.length >= 3 ? areaKm2Of(pts).toFixed(4) : '');
+                    showAreaHa();
+                }
+
+                $area.on('input', showAreaHa);
+
+                $barArea.on('input', function () {
+                    $area.val(this.value);
+                    showAreaHa();
+                });
+
+                // Enter confirma el valor, pero no envía el formulario con el mapa ampliado abierto.
+                $barArea.on('keydown', function (e) {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        this.blur();
+                    }
+                });
+
                 function publish() {
-                    $points.val(JSON.stringify(validPoints())).trigger('change');
-                    $('#zoneCount').text(validPoints().length + (validPoints().length === 1 ? ' coordenada' : ' coordenadas'));
+                    const pts = validPoints();
+                    $points.val(JSON.stringify(pts)).trigger('change');
+                    refreshStats(pts);
+                    setCalculatedArea(pts);
                 }
 
                 function renderRows() {
@@ -225,10 +292,12 @@
                 // ---- Eventos del mapa -------------------------------------------------------------------------
                 map.on(L.Draw.Event.CREATED, function (e) {
                     // Un perímetro por zona: el nuevo reemplaza al anterior.
+                    drawChanged = true;
                     setRows(e.layer.getLatLngs()[0].map((ll) => [round7(ll.lat), round7(ll.lng)]), false);
                 });
 
                 map.on(L.Draw.Event.EDITED, function () {
+                    drawChanged = true;
                     drawn.eachLayer(function (layer) {
                         if (layer.getLatLngs) {
                             rows = layer.getLatLngs()[0].map((ll) => [round7(ll.lat), round7(ll.lng)]);
@@ -241,6 +310,117 @@
                 map.on(L.Draw.Event.DELETED, function () {
                     if (!drawn.getLayers().length) {
                         setRows([], false);
+                    }
+                });
+
+                // ---- Mientras se dibuja o se ajusta: el área se muestra provisional, punto por punto -------------------
+                let drawing = false;      // ¿hay una herramienta de dibujo o de ajuste activa?
+                let editing = false;      // ¿es la de ajuste (editar los puntos del perímetro)?
+                let drawChanged = false;  // ¿terminó cambiando el dibujo? (si se cancela, el campo vuelve a su valor)
+                let areaBefore = null;
+
+                map.on('draw:drawstart draw:editstart', function (e) {
+                    drawing = true;
+                    editing = e.type === 'draw:editstart';
+                    drawChanged = false;
+                    areaBefore = $area.val();
+                });
+
+                map.on('draw:drawstop draw:editstop', function () {
+                    drawing = false;
+                    editing = false;
+                    if (!drawChanged && areaBefore !== null) {
+                        $area.val(areaBefore);
+                        showAreaHa();
+                    }
+                    areaBefore = null;
+                    refreshStats(validPoints());
+                });
+
+                function provisional(latlngs) {
+                    const pts = latlngs.map((ll) => [ll.lat, ll.lng]);
+                    refreshStats(pts);
+                    setCalculatedArea(pts);
+                }
+
+                map.on('draw:drawvertex', function (e) {
+                    provisional(e.layers.getLayers().map((marker) => marker.getLatLng()));
+                });
+
+                map.on('draw:editvertex', function (e) {
+                    provisional(e.poly.getLatLngs()[0]);
+                });
+
+                // ---- Ampliar el mapa --------------------------------------------------------------------------
+                // El mismo mapa (y el mismo dibujo) pasa a ocupar casi toda la pantalla: solo cambia una clase CSS.
+                const $mapWrap = $('#zoneMapWrap');
+
+                function setExpanded(on) {
+                    $mapWrap.toggleClass('is-expanded', on);
+                    map.invalidateSize();
+                    setTimeout(() => map.invalidateSize(), 120);
+                }
+
+                // Mientras hay un dibujo en curso o se están ajustando los puntos del perímetro no se deja salir del mapa
+                // ampliado: primero hay que terminar, guardar o cancelar, porque si no el trabajo se perdería sin que el
+                // usuario lo note.
+                let warningOpen = false;
+
+                function warnUnfinished() {
+                    if (warningOpen) {
+                        return;
+                    }
+                    warningOpen = true;
+                    Swal.fire({
+                        icon: 'warning',
+                        title: editing ? 'Guarde los cambios del perímetro' : 'Termine el dibujo del perímetro',
+                        html: editing
+                            ? 'Está ajustando los puntos del perímetro. Pulse <b>Guardar</b> en el mapa para conservar los cambios ' +
+                                '(o <b>Cancelar</b> para descartarlos) y luego podrá cerrar el mapa.'
+                            : 'Hay un dibujo en curso. Cierre el perímetro haciendo clic en el primer punto (o pulse <b>Terminar</b>), ' +
+                                'o pulse <b>Cancelar</b> en el mapa para descartarlo, y luego podrá cerrar el mapa.',
+                        confirmButtonText: 'Entendido',
+                        confirmButtonColor: '#0372ae',
+                        customClass: { container: 'swal-over-map' },
+                        // El panel lateral de Bootstrap le quita el foco al aviso: sin esto Esc y Enter no lo cierran.
+                        keydownListenerCapture: true,
+                        didClose: () => { warningOpen = false; }
+                    });
+                }
+
+                // Esc sirve para cerrar el aviso, no para cancelar el dibujo que el aviso protege (Leaflet.draw lo cancelaría
+                // al soltar la tecla): mientras el aviso está abierto se le oculta ese evento.
+                if (window.zoneEscGuard) {
+                    document.removeEventListener('keyup', window.zoneEscGuard, true);
+                }
+                window.zoneEscGuard = function (e) {
+                    if (warningOpen && e.key === 'Escape') {
+                        e.stopImmediatePropagation();
+                    }
+                };
+                document.addEventListener('keyup', window.zoneEscGuard, true);
+
+                $('#zoneExpand').on('click', () => setExpanded(true));
+                $('#zoneCollapse').on('click', function () {
+                    if (drawing) {
+                        warnUnfinished();
+                        return;
+                    }
+                    setExpanded(false);
+                });
+
+                // Esc cierra el mapa ampliado. Si hay un dibujo en curso, Esc lo cancela (lo hace Leaflet.draw); si se están
+                // ajustando los puntos, avisa de que hay que guardar primero.
+                $(document).off('keydown.zoneMap').on('keydown.zoneMap', function (e) {
+                    if (e.key !== 'Escape' || !$mapWrap.hasClass('is-expanded') || warningOpen || Swal.isVisible()) {
+                        return;
+                    }
+                    if (editing) {
+                        e.preventDefault();
+                        warnUnfinished();
+                    } else if (!drawing) {
+                        e.preventDefault();
+                        setExpanded(false);
                     }
                 });
 
@@ -367,7 +547,8 @@
                 // ---- Arranque --------------------------------------------------------------------------------
                 renderRows();
                 drawPolygon();
-                $('#zoneCount').text(validPoints().length + (validPoints().length === 1 ? ' coordenada' : ' coordenadas'));
+                refreshStats(validPoints());
+                showAreaHa();
                 map.invalidateSize();
 
                 const focus = drawn.getLayers().length ? drawn : (refLayer.getLayers().length ? refLayer : null);
@@ -395,7 +576,7 @@
                 $('#zvState').text(zone.status ? 'Activa' : 'Inactiva').toggleClass('is-off', !zone.status);
                 $('#zvPoints').text(zone.points.length);
                 $('#zvWaste').text(zone.avg_waste === null ? 'N/A' : Number(zone.avg_waste).toLocaleString('es-PE') + ' kg/día');
-                $('#zvArea').text(zone.area_km2.toLocaleString('es-PE', { maximumFractionDigits: 3 }) + ' km² (' + zone.area_ha.toLocaleString('es-PE') + ' ha)');
+                $('#zvArea').text(zone.area_km2.toLocaleString('es-PE', { maximumFractionDigits: 4 }) + ' km² (' + zone.area_ha.toLocaleString('es-PE') + ' ha)');
                 $('#zvDepartment').text(zone.department);
                 $('#zvDescription').text(zone.description || 'Sin descripción.');
 
@@ -433,4 +614,5 @@
             });
         });
     </script>
+    @include('admin.zones.partials.explorer-scripts')
 @stop

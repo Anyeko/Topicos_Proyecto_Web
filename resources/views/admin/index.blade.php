@@ -28,6 +28,9 @@
         'Programación' => [
             ['icon' => 'bi-clock-history', 'name' => 'Turnos', 'desc' => 'Horarios de recolección', 'route' => 'admin.schedules.index'],
             ['icon' => 'bi-geo-alt', 'name' => 'Zonas', 'desc' => 'Perímetros en el mapa', 'route' => 'admin.zones.index'],
+            ['icon' => 'bi-flag', 'name' => 'Feriados', 'desc' => 'Días sin recorrido', 'route' => 'admin.holidays.index'],
+            ['icon' => 'bi-people', 'name' => 'Grupos de personal', 'desc' => 'Plantillas de cuadrilla', 'route' => 'admin.staffgroups.index'],
+            ['icon' => 'bi-calendar-check', 'name' => 'Programación', 'desc' => 'Recorridos por día y zona', 'route' => 'admin.programmings.index'],
         ],
     ];
 @endphp

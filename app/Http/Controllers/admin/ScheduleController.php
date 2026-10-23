@@ -52,7 +52,7 @@ class ScheduleController extends Controller
 
     public function edit(Schedule $schedule)
     {
-        return view('admin.schedules.edit', compact('schedule'));
+        return view('admin.schedules.edit', ['schedule' => $schedule->loadCount('attendances')]);
     }
 
     public function update(Request $request, Schedule $schedule)

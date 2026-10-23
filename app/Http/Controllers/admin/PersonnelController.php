@@ -30,8 +30,8 @@ class PersonnelController extends Controller
                     . 'class="avatar-thumb" alt="' . e($user->full_name) . '">')
                 ->editColumn('license', fn (User $user) => $user->license ?? '—')
                 ->editColumn('status', fn (User $user) => $user->status
-                    ? '<span class="status status-ok">Activo</span>'
-                    : '<span class="status status-off">Inactivo</span>')
+                    ? '<span class="status status-on">Activo</span>'
+                    : '<span class="status status-bad">Inactivo</span>')
                 // Subconsulta en lugar de JOIN: el JOIN pisaría la columna "name" del usuario con la del tipo de personal.
                 ->orderColumn('usertype.name', fn ($query, $dir) => $query->orderBy(
                     UserType::select('name')->whereColumn('usertypes.id', 'users.usertype_id'), $dir));
@@ -42,10 +42,20 @@ class PersonnelController extends Controller
         return view('admin.personnel.index');
     }
 
-    /** Busca personal activo por DNI, nombres o apellidos (selectores de contratos y asistencias). */
+    /**
+     * Busca personal activo por DNI, nombres o apellidos (selectores de contratos, asistencias y grupos). Con
+     * type=driver o type=assistant solo trae conductores o ayudantes.
+     */
     public function search(Request $request): JsonResponse
     {
+        $role = match ($request->input('type')) {
+            'driver' => UserType::DRIVER,
+            'assistant' => UserType::ASSISTANT,
+            default => null,
+        };
+
         $people = User::query()->with('usertype')->personnel()->active()
+            ->when($role, fn ($query) => $query->whereHas('usertype', fn ($type) => $type->where('name', $role)))
             ->search((string) $request->input('q'))
             ->orderBy('lastname')->orderBy('name')
             ->limit(15)->get();

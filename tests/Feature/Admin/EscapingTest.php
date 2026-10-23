@@ -12,15 +12,9 @@ use Database\Seeders\UbigeoSeeder;
  * El texto que escribe el usuario (notas, descripciones) se muestra tal cual en las tablas: ni se ejecuta como HTML
  * ni se escapa dos veces (que se vería «&amp;lt;» en pantalla).
  */
-class EscapingTest extends AdminTestCase
+class EscapingTest extends ProgrammingTestCase
 {
     private const TEXT = 'Ida & vuelta <b>hoy</b>';
-
-    private function rows(string $url): array
-    {
-        return $this->getJson($url . (str_contains($url, '?') ? '&' : '?') . 'draw=1&start=0&length=10', ['X-Requested-With' => 'XMLHttpRequest'])
-            ->assertOk()->json('data');
-    }
 
     public function test_vacation_notes_are_escaped_once(): void
     {
@@ -48,5 +42,30 @@ class EscapingTest extends AdminTestCase
         ]);
 
         $this->assertSame(e(self::TEXT), $this->rows('/admin/zones')[0]['description']);
+    }
+
+    public function test_holiday_descriptions_are_escaped_once(): void
+    {
+        \App\Models\Holiday::create(['date' => '2027-05-01', 'description' => self::TEXT, 'status' => true]);
+
+        $this->assertSame(e(self::TEXT), $this->rows('/admin/holidays')[0]['description']);
+    }
+
+    public function test_zone_and_person_names_are_escaped_once_in_groups_and_programmings(): void
+    {
+        $group = $this->group(['name' => self::TEXT]);
+        $group->zone->update(['name' => self::TEXT . ' zona']);
+        $group->driver->update(['name' => 'Ana & <i>Co</i>']);
+        $this->programming($group);
+
+        $groups = $this->rows('/admin/staffgroups')[0];
+        $this->assertSame(e(self::TEXT), $groups['name']);
+        $this->assertSame(e(self::TEXT . ' zona'), $groups['zone']);
+        $this->assertStringContainsString(e('Ana & <i>Co</i>'), $groups['driver']);
+        $this->assertStringNotContainsString('<i>Co</i>', $groups['driver']);
+
+        $programming = $this->rows('/admin/programmings?from=2027-03-01&to=2027-03-31')[0];
+        $this->assertSame(e(self::TEXT . ' zona'), $programming['zone']);
+        $this->assertSame(e('Ana & <i>Co</i> ' . $group->driver->lastname), $programming['driver']);
     }
 }

@@ -13,9 +13,9 @@ class Zone extends Model
     /** Cuánto puede cubrir una zona nueva a otra (de la más pequeña) antes de considerarse «encima». */
     public const MAX_OVERLAP = 0.05;
 
-    protected $fillable = ['name', 'department_id', 'province_id', 'district_id', 'description', 'avg_waste', 'status'];
+    protected $fillable = ['name', 'department_id', 'province_id', 'district_id', 'description', 'avg_waste', 'area_km2', 'status'];
 
-    protected $casts = ['avg_waste' => 'float', 'status' => 'boolean'];
+    protected $casts = ['avg_waste' => 'float', 'area_km2' => 'float', 'status' => 'boolean'];
 
     public function department(): BelongsTo
     {
@@ -47,9 +47,27 @@ class Zone extends Model
         return $this->coords->map(fn (ZoneCoord $c) => [(float) $c->latitude, (float) $c->longitude])->all();
     }
 
+    /** Área calculada a partir de las coordenadas (km²). */
     public function areaKm2(): float
     {
-        return ZoneGeometry::areaKm2($this->points());
+        return self::calculatedAreaKm2($this->points());
+    }
+
+    /**
+     * Área de un perímetro, redondeada como se guarda (km², 4 decimales). El formulario calcula lo mismo en JavaScript
+     * mientras se dibuja; si el usuario no escribe otro valor, el servidor usa este.
+     *
+     * @param  array<int, array{0: float|int|string, 1: float|int|string}>  $points
+     */
+    public static function calculatedAreaKm2(array $points): float
+    {
+        return round(ZoneGeometry::areaKm2(array_map(fn (array $p) => [(float) $p[0], (float) $p[1]], $points)), 4);
+    }
+
+    /** Área que se muestra: la guardada (puede haberla ajustado el usuario) o, si falta, la calculada. */
+    public function displayAreaKm2(): float
+    {
+        return $this->area_km2 ?? $this->areaKm2();
     }
 
     /** Reemplaza el perímetro por los puntos indicados ([latitud, longitud] en orden). */

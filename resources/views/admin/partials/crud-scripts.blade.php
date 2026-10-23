@@ -1,17 +1,4 @@
-{{--
-    JS común de los listados CRUD (DataTables server-side + panel lateral AJAX + SweetAlert2).
 
-    Variables:
-      $routeName  Prefijo de ruta, p. ej. "admin.brands"
-      $icon       Ícono (Bootstrap Icons) del panel, p. ej. "bi-palette2"
-      $titleNew   Título del panel al agregar
-      $titleEdit  Título del panel al editar
-      $columns    Columnas DataTables: "nombre" (ordenable y buscable), "~nombre" (calculada: no ordena ni busca)
-                  o un arreglo completo de opciones DataTables
-      $order      Orden inicial, p. ej. [[1, 'asc']]
-      $ajaxData   (opcional) Función JS que agrega parámetros a cada consulta, p. ej. "function (d) { d.from = ...; }"
-      $tableOptions (opcional) Arreglo con opciones extra de DataTables, p. ej. ['searching' => false]
---}}
 <script>
     $(function () {
         const drawerEl = document.getElementById('formDrawer');
@@ -85,6 +72,7 @@
             });
         }
         window.crudShowSuccess = showSuccess;
+        window.crudShowFieldErrors = showFieldErrors;
 
         function clearFieldErrors($form) {
             $form.find('.is-invalid').removeClass('is-invalid');
@@ -95,9 +83,17 @@
             clearFieldErrors($form);
             Object.entries(errors).forEach(function ([field, messages]) {
                 const name = field.replace(/\.\d+$/, '');
-                const $input = $form.find('[name="' + name + '"], [name="' + name + '[]"]').first();
+                // «ayudantes.1» apunta al campo «ayudantes[1]» cuando los campos van indexados.
+                const indexed = field.replace(/^([^.]+)\.(\d+)$/, '$1[$2]');
+                let $input = $form.find('[name="' + indexed + '"]').first();
+                if (!$input.length) {
+                    $input = $form.find('[name="' + name + '"], [name="' + name + '[]"]').first();
+                }
                 $input.addClass('is-invalid');
-                $input.after('<div class="invalid-feedback js-error">' + esc(messages[0]) + '</div>');
+                // Un campo con data-error-after (selector) muestra el aviso después de ese contenedor, no del campo.
+                const anchor = $input.attr('data-error-after');
+                const $after = anchor && $input.closest(anchor).length ? $input.closest(anchor) : $input;
+                $after.after('<div class="invalid-feedback js-error">' + esc(messages[0]) + '</div>');
             });
             $form.find('.is-invalid').first().trigger('focus');
 
@@ -121,6 +117,9 @@
                     showError(xhr, 'No se pudo abrir el formulario (' + xhr.status + ').');
                 });
         }
+
+        window.crudOpenForm = openForm;
+        window.crudDrawer = drawer;
 
         $('#btnNuevo').on('click', function () {
             openForm(@json(route($routeName . '.create')), @json($titleNew), 'Complete los datos y guarde para registrarlo.');

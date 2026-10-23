@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Attendance;
 use App\Models\Schedule;
 use Database\Seeders\ScheduleSeeder;
 
@@ -89,6 +90,39 @@ class ScheduleTest extends AdminTestCase
         $afternoon = Schedule::where('name', 'Tarde')->firstOrFail();
 
         $this->postJson("/admin/schedules/check/{$afternoon->id}", ['time_start' => '13:00', 'time_end' => '19:00'])->assertOk();
+    }
+
+    public function test_the_edit_form_warns_when_the_shift_already_has_attendances(): void
+    {
+        $this->seed(ScheduleSeeder::class);
+        $morning = Schedule::where('name', 'Mañana')->firstOrFail();
+        $afternoon = Schedule::where('name', 'Tarde')->firstOrFail();
+
+        $this->get("/admin/schedules/{$morning->id}/edit")->assertOk()->assertDontSee('ya tiene asistencias');
+
+        foreach ([1, 2] as $n) {
+            Attendance::create(['user_id' => $this->makePerson()->id, 'schedule_id' => $morning->id, 'marked_at' => now()->subDays($n), 'type' => 'entrada', 'status' => 'presente']);
+        }
+
+        $this->get("/admin/schedules/{$morning->id}/edit")
+            ->assertOk()
+            ->assertSee('ya tiene asistencias')
+            ->assertSee('<b>2</b> asistencias registradas', false)
+            ->assertSee('conservan este turno');
+
+        // Otro turno sin asistencias no muestra el aviso.
+        $this->get("/admin/schedules/{$afternoon->id}/edit")->assertOk()->assertDontSee('ya tiene asistencias');
+    }
+
+    public function test_existing_attendances_keep_their_shift_when_the_hours_change(): void
+    {
+        $this->seed(ScheduleSeeder::class);
+        $morning = Schedule::where('name', 'Mañana')->firstOrFail();
+        $attendance = Attendance::create(['user_id' => $this->makePerson()->id, 'schedule_id' => $morning->id, 'marked_at' => now()->setTime(5, 0), 'type' => 'entrada', 'status' => 'presente']);
+
+        $this->putJson("/admin/schedules/{$morning->id}", ['name' => 'Mañana', 'time_start' => '06:00', 'time_end' => '12:00'])->assertOk();
+
+        $this->assertSame($morning->id, $attendance->fresh()->schedule_id);
     }
 
     public function test_the_form_labels_follow_the_guide(): void

@@ -72,6 +72,11 @@ return [
         'time_end' => [
             'different' => 'La hora de término debe ser distinta a la de inicio.',
         ],
+        'area_km2' => [
+            'numeric' => 'El área debe ser un número (kilómetros cuadrados).',
+            'min' => 'El área no puede ser negativa.',
+            'max' => 'El área no puede superar el territorio del Perú (1 300 000 km²).',
+        ],
         'avg_waste' => [
             'min' => 'Los residuos promedio no pueden ser negativos.',
             'numeric' => 'Los residuos promedio deben ser un número (kilogramos por día).',

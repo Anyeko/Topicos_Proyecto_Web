@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
+
+/**
+ * Programación de un día: qué zona se recorre, en qué turno, con qué vehículo y con qué personal. Una programación
+ * «por rango» crea una fila por cada día que corresponde. Nace «programado» y termina «finalizado».
+ */
+class Programming extends Model
+{
+    public const SCHEDULED = 'programado';
+    public const FINISHED = 'finalizado';
+
+    public const STATUSES = [
+        self::SCHEDULED => 'Programado',
+        self::FINISHED => 'Finalizado',
+    ];
+
+    protected $fillable = ['date', 'staffgroup_id', 'zone_id', 'schedule_id', 'vehicle_id', 'driver_id', 'status', 'notes', 'finished_at'];
+
+    protected $casts = ['date' => 'date:Y-m-d', 'finished_at' => 'datetime'];
+
+    public function staffGroup(): BelongsTo
+    {
+        return $this->belongsTo(StaffGroup::class, 'staffgroup_id');
+    }
+
+    public function zone(): BelongsTo
+    {
+        return $this->belongsTo(Zone::class);
+    }
+
+    public function schedule(): BelongsTo
+    {
+        return $this->belongsTo(Schedule::class);
+    }
+
+    public function vehicle(): BelongsTo
+    {
+        return $this->belongsTo(Vehicle::class);
+    }
+
+    public function driver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'driver_id');
+    }
+
+    public function assistants(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'programmingassistants', 'programming_id', 'user_id')
+            ->withPivot('position')->orderByPivot('position');
+    }
+
+    public function changes(): HasMany
+    {
+        return $this->hasMany(ProgrammingChange::class)->latest('id');
+    }
+
+    public function scopeScheduled(Builder $query): Builder
+    {
+        return $query->where('status', self::SCHEDULED);
+    }
+
+    public function isFinished(): bool
+    {
+        return $this->status === self::FINISHED;
+    }
+
+    public function getStatusLabelAttribute(): string
+    {
+        return self::STATUSES[$this->status] ?? $this->status;
+    }
+
+    /** Reemplaza los ayudantes (la posición es el orden en que se indican). */
+    public function syncAssistants(array $ids): void
+    {
+        $this->assistants()->sync(collect($ids)->values()->mapWithKeys(fn ($id, int $i) => [$id => ['position' => $i + 1]])->all());
+        $this->unsetRelation('assistants');
+    }
+
+    /**
+     * El personal que sale ese día: el conductor y luego los ayudantes.
+     *
+     * @return Collection<int, User>
+     */
+    public function crew(): Collection
+    {
+        return collect([$this->driver])->filter()->merge($this->assistants)->values();
+    }
+
+    /** Anota un movimiento en el historial de cambios (lo hace la persona que tiene la sesión abierta). */
+    public function logChange(string $action, array $changes = []): ProgrammingChange
+    {
+        return $this->changes()->create([
+            'user_id' => auth()->id(),
+            'action' => $action,
+            'changes' => $changes === [] ? null : $changes,
+        ]);
+    }
+}
