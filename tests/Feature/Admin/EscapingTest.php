@@ -51,6 +51,29 @@ class EscapingTest extends ProgrammingTestCase
         $this->assertSame(e(self::TEXT), $this->rows('/admin/holidays')[0]['description']);
     }
 
+    public function test_change_reasons_are_escaped_once(): void
+    {
+        \App\Models\ChangeReason::create(['name' => self::TEXT, 'description' => self::TEXT . ' detalle', 'status' => true]);
+
+        $row = $this->rows('/admin/changereasons')[0];
+
+        $this->assertSame(e(self::TEXT), $row['name']);
+        $this->assertSame(e(self::TEXT . ' detalle'), $row['description']);
+    }
+
+    public function test_the_reason_written_for_a_change_is_escaped_in_the_detail(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $night = $this->schedule('Noche', '20:00', '04:00');
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [['type' => 'schedule', 'new_id' => $night->id, 'description' => '<script>alert(1)</script> & más']]])->assertOk();
+
+        $this->get("/admin/programmings/{$programming->id}")->assertOk()
+            ->assertSee('&lt;script&gt;alert(1)&lt;/script&gt; &amp; más', false)
+            ->assertDontSee('<script>alert(1)</script>', false);
+    }
+
     public function test_zone_and_person_names_are_escaped_once_in_groups_and_programmings(): void
     {
         $group = $this->group(['name' => self::TEXT]);

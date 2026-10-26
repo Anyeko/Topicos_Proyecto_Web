@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             UserTypeSeeder::class,
             VehicleCatalogSeeder::class,
             ScheduleSeeder::class,
+            ChangeReasonSeeder::class,
             UbigeoSeeder::class,
             ZoneSeeder::class,
         ]);

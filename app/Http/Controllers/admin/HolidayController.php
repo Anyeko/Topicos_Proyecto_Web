@@ -6,7 +6,7 @@ use App\Http\Controllers\admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
 use App\Models\Programming;
-use App\Support\PeruHolidays;
+use App\Support\HolidaySource;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -70,14 +70,19 @@ class HolidayController extends Controller
         ];
     }
 
-    /** Agrega los feriados oficiales del Perú del año en curso; los que ya están registrados no se tocan. */
+    /**
+     * Agrega los feriados oficiales del Perú del año en curso; los que ya están registrados no se tocan. La lista sale del
+     * servicio en línea y, si no responde, de la lista del sistema (el mensaje dice cuál se usó).
+     */
     public function load(): JsonResponse
     {
         $year = now()->year;
         $created = 0;
         $existing = 0;
 
-        foreach (PeruHolidays::forYear($year) as $date => $description) {
+        ['holidays' => $holidays, 'source' => $source] = HolidaySource::forYear($year);
+
+        foreach ($holidays as $date => $description) {
             if (Holiday::whereDate('date', $date)->exists()) {
                 $existing++;
 
@@ -88,12 +93,19 @@ class HolidayController extends Controller
             $created++;
         }
 
-        return $this->ok(match (true) {
-            $created === 0 => "Los {$existing} feriados de {$year} ya estaban registrados",
-            $existing === 0 => "Se cargaron {$created} feriados de {$year}",
-            default => "Se cargaron {$created} " . ($created === 1 ? 'feriado' : 'feriados') . " de {$year} ("
-                . ($existing === 1 ? '1 ya estaba registrado' : "{$existing} ya estaban registrados") . ')',
-        });
+        $loaded = $created === 1 ? "Se cargó 1 feriado de {$year}" : "Se cargaron {$created} feriados de {$year}";
+
+        $message = match (true) {
+            $created === 0 => $existing === 1 ? "El feriado de {$year} ya estaba registrado" : "Los {$existing} feriados de {$year} ya estaban registrados",
+            $existing === 0 => $loaded,
+            default => "{$loaded} (" . ($existing === 1 ? '1 ya estaba registrado' : "{$existing} ya estaban registrados") . ')',
+        };
+
+        $message .= $source === HolidaySource::API
+            ? '. Fuente: Nager.Date.'
+            : '. No se pudo consultar Nager.Date: se usó la lista de feriados incluida en el sistema.';
+
+        return response()->json(['message' => $message, 'source' => $source]);
     }
 
     /** Validación en vivo: avisa si la fecha ya tiene un feriado mientras se escribe. */

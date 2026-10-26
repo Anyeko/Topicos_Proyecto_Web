@@ -14,6 +14,13 @@ return [
     |
     */
 
+    // Feriados nacionales del Perú («Cargar feriados Perú»): Nager.Date es gratuita y no pide llave. {year} se
+    // reemplaza por el año. Si no responde dentro del tiempo indicado (segundos), se usa la lista del sistema.
+    'holidays' => [
+        'url' => env('HOLIDAYS_API_URL', 'https://date.nager.at/api/v3/PublicHolidays/{year}/PE'),
+        'timeout' => (int) env('HOLIDAYS_API_TIMEOUT', 8),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

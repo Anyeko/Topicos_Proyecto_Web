@@ -75,6 +75,12 @@ class StaffGroup extends Model
         return self::daysLabel($this->days ?? []);
     }
 
+    /** «Lunes, Miércoles, Viernes» */
+    public function getDaysFullLabelAttribute(): string
+    {
+        return collect($this->days ?? [])->sort()->map(fn ($day) => self::DAYS[$day] ?? $day)->implode(', ');
+    }
+
     /** @param  array<int, int>  $days */
     public static function daysLabel(array $days): string
     {

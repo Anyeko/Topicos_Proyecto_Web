@@ -795,6 +795,7 @@ return [
         ['text' => 'Feriados', 'route' => 'admin.holidays.index', 'icon' => 'bi bi-flag'],
         ['text' => 'Grupos de personal', 'route' => 'admin.staffgroups.index', 'icon' => 'bi bi-people'],
         ['text' => 'Programación', 'route' => 'admin.programmings.index', 'icon' => 'bi bi-calendar-check'],
+        ['text' => 'Motivos de cambio', 'route' => 'admin.changereasons.index', 'icon' => 'bi bi-chat-left-text'],
     ],
 
     /*

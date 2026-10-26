@@ -518,6 +518,8 @@ class ZoneTest extends AdminTestCase
         $this->assertStringContainsString('id="zoneMap"', $html);
         preg_match('/data-refs="([^"]*)"/', $html, $refs);
         $this->assertStringContainsString('Centro', html_entity_decode($refs[1] ?? '')); // la zona existente va como referencia en el mapa
+        // El mapa avisa de que no se dibuja encima de otras zonas: el punto se ajusta a su borde.
+        $this->assertStringContainsString('no se puede dibujar encima de ellas', $html);
         // Solo los departamentos con provincias cargadas: no se llega a un selector vacío.
         $this->assertStringNotContainsString('Amazonas', $html);
     }

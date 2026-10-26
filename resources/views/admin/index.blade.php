@@ -31,6 +31,7 @@
             ['icon' => 'bi-flag', 'name' => 'Feriados', 'desc' => 'Días sin recorrido', 'route' => 'admin.holidays.index'],
             ['icon' => 'bi-people', 'name' => 'Grupos de personal', 'desc' => 'Plantillas de cuadrilla', 'route' => 'admin.staffgroups.index'],
             ['icon' => 'bi-calendar-check', 'name' => 'Programación', 'desc' => 'Recorridos por día y zona', 'route' => 'admin.programmings.index'],
+            ['icon' => 'bi-chat-left-text', 'name' => 'Motivos de cambio', 'desc' => 'Por qué se reprograma', 'route' => 'admin.changereasons.index'],
         ],
     ];
 @endphp

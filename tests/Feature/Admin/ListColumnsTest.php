@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Brand;
 use App\Models\Attendance;
+use App\Models\ChangeReason;
 use App\Models\BrandModel;
 use App\Models\Contract;
 use App\Models\District;
@@ -24,7 +25,7 @@ class ListColumnsTest extends ProgrammingTestCase
 {
     public static function modules(): array
     {
-        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules', 'contracts', 'attendances', 'vacations', 'zones', 'holidays', 'staffgroups', 'programmings'];
+        $modules = ['brands', 'brandmodels', 'vehicletypes', 'vehiclecolors', 'vehicles', 'usertypes', 'personnel', 'schedules', 'contracts', 'attendances', 'vacations', 'zones', 'holidays', 'staffgroups', 'programmings', 'changereasons'];
 
         return array_combine($modules, array_map(fn (string $module) => [$module], $modules));
     }
@@ -55,6 +56,7 @@ class ListColumnsTest extends ProgrammingTestCase
             'holidays' => Holiday::create(['date' => '2027-05-01', 'description' => 'Día del Trabajo', 'status' => true]),
             'staffgroups' => $this->group(),
             'programmings' => $this->programming($this->group()),
+            'changereasons' => ChangeReason::create(['name' => 'Imprevistos', 'status' => true]),
             default => null, // "usertypes": los tipos predefinidos ya existen
         };
     }

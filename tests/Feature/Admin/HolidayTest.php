@@ -4,9 +4,32 @@ namespace Tests\Feature\Admin;
 
 use App\Models\Holiday;
 use App\Models\Programming;
+use App\Support\PeruHolidays;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 
 class HolidayTest extends ProgrammingTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // «Cargar feriados Perú» consulta un servicio en línea: ninguna prueba debe salir a internet.
+        Http::preventStrayRequests();
+    }
+
+    /** Responde como Nager.Date: los feriados del sistema de ese año, con la forma que devuelve el servicio. */
+    private function fakeService(int $year, array $extra = []): void
+    {
+        $items = collect(PeruHolidays::forYear($year))->map(fn (string $name, string $date) => [
+            'date' => $date, 'localName' => $name, 'name' => $name, 'countryCode' => 'PE', 'fixed' => false,
+            'global' => true, 'counties' => null, 'launchYear' => null, 'types' => ['Public'],
+        ])->values()->all();
+
+        Http::fake(['date.nager.at/*' => Http::response(array_merge($items, $extra))]);
+    }
+
     private function holiday(string $date, string $description = 'Feriado de prueba', bool $status = true): Holiday
     {
         return Holiday::create(['date' => $date, 'description' => $description, 'status' => $status]);
@@ -242,28 +265,83 @@ class HolidayTest extends ProgrammingTestCase
     public function test_loading_the_peru_holidays_adds_the_official_ones_of_the_current_year(): void
     {
         $year = now()->year;
+        $this->fakeService($year);
 
-        $this->postJson('/admin/holidays/load')->assertOk()->assertJsonPath('message', "Se cargaron 16 feriados de {$year}");
+        $this->postJson('/admin/holidays/load')->assertOk()
+            ->assertJsonPath('message', "Se cargaron 16 feriados de {$year}. Fuente: Nager.Date.")
+            ->assertJsonPath('source', 'api');
 
         $this->assertSame(16, Holiday::count());
         $this->assertSame(16, Holiday::active()->count());
         $this->assertTrue(Holiday::whereDate('date', "{$year}-12-25")->where('description', 'Navidad')->exists());
         $this->assertTrue(Holiday::whereDate('date', "{$year}-07-28")->exists());
+        Http::assertSent(fn (Request $request) => $request->url() === "https://date.nager.at/api/v3/PublicHolidays/{$year}/PE");
+    }
+
+    public function test_the_holidays_are_the_ones_the_service_returns(): void
+    {
+        $year = now()->year;
+        Http::fake(['date.nager.at/*' => Http::response([
+            ['date' => "{$year}-04-05", 'localName' => 'Domingo Santo', 'name' => 'Easter Sunday', 'global' => true, 'types' => ['Public']],
+            ['date' => "{$year}-12-25", 'localName' => 'Navidad', 'name' => 'Christmas Day', 'global' => true, 'types' => ['Public']],
+        ])]);
+
+        $this->postJson('/admin/holidays/load')->assertOk()
+            ->assertJsonPath('message', "Se cargaron 2 feriados de {$year}. Fuente: Nager.Date.");
+
+        $this->assertSame(['Domingo Santo', 'Navidad'], Holiday::orderBy('date')->pluck('description')->all());
+        $this->assertSame(2, Holiday::count());
     }
 
     public function test_loading_the_peru_holidays_twice_does_not_duplicate_them(): void
     {
         $year = now()->year;
+        $this->fakeService($year);
         $this->holiday("{$year}-12-25", 'Navidad (editada)', false);
 
-        $this->postJson('/admin/holidays/load')->assertOk()->assertJsonPath('message', "Se cargaron 15 feriados de {$year} (1 ya estaba registrado)");
-        $this->postJson('/admin/holidays/load')->assertOk()->assertJsonPath('message', "Los 16 feriados de {$year} ya estaban registrados");
+        $this->postJson('/admin/holidays/load')->assertOk()
+            ->assertJsonPath('message', "Se cargaron 15 feriados de {$year} (1 ya estaba registrado). Fuente: Nager.Date.");
+        $this->postJson('/admin/holidays/load')->assertOk()
+            ->assertJsonPath('message', "Los 16 feriados de {$year} ya estaban registrados. Fuente: Nager.Date.");
 
         $this->assertSame(16, Holiday::count());
         // El que ya existía no se toca.
         $christmas = Holiday::whereDate('date', "{$year}-12-25")->first();
         $this->assertSame('Navidad (editada)', $christmas->description);
         $this->assertFalse($christmas->status);
+    }
+
+    public function test_without_the_service_the_system_list_is_loaded_and_the_message_says_so(): void
+    {
+        $year = now()->year;
+        Http::fake(['date.nager.at/*' => Http::response('Servicio no disponible', 503)]);
+
+        $this->postJson('/admin/holidays/load')->assertOk()
+            ->assertJsonPath('message', "Se cargaron 16 feriados de {$year}. No se pudo consultar Nager.Date: se usó la lista de feriados incluida en el sistema.")
+            ->assertJsonPath('source', 'local');
+
+        $this->assertSame(16, Holiday::count());
+        $this->assertTrue(Holiday::whereDate('date', "{$year}-06-07")->where('description', 'Batalla de Arica y Día de la Bandera')->exists());
+    }
+
+    public function test_without_internet_the_system_list_is_loaded_too(): void
+    {
+        Http::fake(['date.nager.at/*' => fn () => throw new ConnectionException('cURL error 6: Could not resolve host')]);
+
+        $this->postJson('/admin/holidays/load')->assertOk()->assertJsonPath('source', 'local');
+
+        $this->assertSame(16, Holiday::count());
+    }
+
+    public function test_the_load_message_uses_the_singular_when_only_one_holiday_is_involved(): void
+    {
+        $year = now()->year;
+        Http::fake(['date.nager.at/*' => Http::response([
+            ['date' => "{$year}-12-25", 'localName' => 'Navidad', 'global' => true, 'types' => ['Public']],
+        ])]);
+
+        $this->postJson('/admin/holidays/load')->assertJsonPath('message', "Se cargó 1 feriado de {$year}. Fuente: Nager.Date.");
+        $this->postJson('/admin/holidays/load')->assertJsonPath('message', "El feriado de {$year} ya estaba registrado. Fuente: Nager.Date.");
     }
 
     public function test_the_programming_dates_skip_active_holidays_only(): void
@@ -275,6 +353,35 @@ class HolidayTest extends ProgrammingTestCase
 
         $this->assertSame(['2027-03-01', '2027-03-05'], $dates);
         $this->assertSame(['2027-03-03' => 'Activo'], $skipped);
+    }
+
+    public function test_the_programming_dates_can_include_only_the_chosen_holidays(): void
+    {
+        $this->holiday('2027-03-03', 'Miércoles');
+        $this->holiday('2027-03-05', 'Viernes');
+
+        [$dates, $skipped, $included] = \App\Support\ProgrammingPlanner::dates(self::MONDAY, self::SUNDAY, [1, 3, 5], ['2027-03-05']);
+
+        $this->assertSame(['2027-03-01', '2027-03-05'], $dates);
+        $this->assertSame(['2027-03-03' => 'Miércoles'], $skipped);
+        $this->assertSame(['2027-03-05' => 'Viernes'], $included);
+
+        // Verdadero las incluye todas y falso (o una lista vacía) ninguna.
+        $this->assertSame(['2027-03-01', '2027-03-03', '2027-03-05'], \App\Support\ProgrammingPlanner::dates(self::MONDAY, self::SUNDAY, [1, 3, 5], true)[0]);
+        $this->assertSame(['2027-03-01'], \App\Support\ProgrammingPlanner::dates(self::MONDAY, self::SUNDAY, [1, 3, 5], [])[0]);
+    }
+
+    public function test_activating_a_holiday_also_warns_about_rescheduled_programmings(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $night = $this->schedule('Noche', '20:00', '04:00');
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [['type' => 'schedule', 'new_id' => $night->id, 'description' => 'Obras']]])->assertOk();
+        $holiday = $this->holiday('2027-03-03', 'Local', false);
+
+        $this->assertTrue($programming->fresh()->isRescheduled());
+        $this->postJson("/admin/holidays/{$holiday->id}/toggle")
+            ->assertOk()->assertJsonPath('message', 'Feriado activado. Atención: ya hay 1 programación ese día; revíselas en Programación.');
     }
 
     public function test_the_menu_and_the_home_page_link_to_the_new_modules(): void

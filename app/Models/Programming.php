@@ -11,15 +11,18 @@ use Illuminate\Support\Collection;
 
 /**
  * Programación de un día: qué zona se recorre, en qué turno, con qué vehículo y con qué personal. Una programación
- * «por rango» crea una fila por cada día que corresponde. Nace «programado» y termina «finalizado».
+ * «por rango» crea una fila por cada día que corresponde. Nace «programado»; si se le cambia el turno, el vehículo o el
+ * personal pasa a «reprogramado» y termina «finalizado».
  */
 class Programming extends Model
 {
     public const SCHEDULED = 'programado';
+    public const RESCHEDULED = 'reprogramado';
     public const FINISHED = 'finalizado';
 
     public const STATUSES = [
         self::SCHEDULED => 'Programado',
+        self::RESCHEDULED => 'Reprogramado',
         self::FINISHED => 'Finalizado',
     ];
 
@@ -63,14 +66,20 @@ class Programming extends Model
         return $this->hasMany(ProgrammingChange::class)->latest('id');
     }
 
+    /** Las que todavía no se hicieron: programadas o reprogramadas. */
     public function scopeScheduled(Builder $query): Builder
     {
-        return $query->where('status', self::SCHEDULED);
+        return $query->whereIn('status', [self::SCHEDULED, self::RESCHEDULED]);
     }
 
     public function isFinished(): bool
     {
         return $this->status === self::FINISHED;
+    }
+
+    public function isRescheduled(): bool
+    {
+        return $this->status === self::RESCHEDULED;
     }
 
     public function getStatusLabelAttribute(): string
@@ -96,11 +105,12 @@ class Programming extends Model
     }
 
     /** Anota un movimiento en el historial de cambios (lo hace la persona que tiene la sesión abierta). */
-    public function logChange(string $action, array $changes = []): ProgrammingChange
+    public function logChange(string $action, array $changes = [], string $origin = ProgrammingChange::INDIVIDUAL): ProgrammingChange
     {
         return $this->changes()->create([
             'user_id' => auth()->id(),
             'action' => $action,
+            'origin' => $origin,
             'changes' => $changes === [] ? null : $changes,
         ]);
     }

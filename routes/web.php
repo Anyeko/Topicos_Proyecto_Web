@@ -4,6 +4,7 @@ use App\Http\Controllers\admin\AdminController;
 use App\Http\Controllers\admin\BrandController;
 use App\Http\Controllers\admin\AttendanceController;
 use App\Http\Controllers\admin\BrandModelController;
+use App\Http\Controllers\admin\ChangeReasonController;
 use App\Http\Controllers\admin\ContractController;
 use App\Http\Controllers\admin\HolidayController;
 use App\Http\Controllers\admin\PersonnelController;
@@ -86,11 +87,15 @@ Route::middleware([
         Route::resource('holidays', HolidayController::class)->except('show');
 
         Route::post('staffgroups/check/{staffgroup?}', [StaffGroupController::class, 'check'])->name('staffgroups.check');
-        Route::resource('staffgroups', StaffGroupController::class)->except('show');
+        Route::resource('staffgroups', StaffGroupController::class); // «show» es el detalle del grupo con su historial de cambios
+
+        Route::post('changereasons/check/{changereason?}', [ChangeReasonController::class, 'check'])->name('changereasons.check');
+        Route::resource('changereasons', ChangeReasonController::class)->except('show');
 
         Route::controller(ProgrammingController::class)->group(function () {
             Route::get('programmings/mass', 'massCreate')->name('programmings.mass');
             Route::post('programmings/mass', 'massStore')->name('programmings.mass.store');
+            Route::get('programmings/mass/holidays', 'massHolidays')->name('programmings.mass.holidays');
             Route::post('programmings/mass/validate', 'massValidate')->name('programmings.mass.validate');
             Route::post('programmings/validate/{programming?}', 'validatePlan')->name('programmings.validate');
             Route::post('programmings/{programming}/finish', 'finish')->name('programmings.finish');

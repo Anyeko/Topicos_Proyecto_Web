@@ -132,7 +132,7 @@
             $('#btnLoadHolidays').on('click', function () {
                 Swal.fire({
                     title: '¿Cargar feriados de Perú?',
-                    text: 'Se cargarán los días feriados oficiales del Perú para el año actual. Los que ya estén registrados no se modifican.',
+                    text: 'Se consultará el servicio Nager.Date y se cargarán los feriados oficiales del Perú del año actual (si no hay conexión, se usará la lista incluida en el sistema). Los que ya estén registrados no se modifican.',
                     icon: 'question',
                     showCancelButton: true,
                     confirmButtonColor: '#0372ae',
@@ -143,13 +143,25 @@
                     if (!result.isConfirmed) {
                         return;
                     }
+                    // La consulta al servicio puede tardar unos segundos: el botón queda bloqueado mientras tanto.
+                    const $button = $('#btnLoadHolidays').prop('disabled', true);
+
                     $.post(loadUrl, { _token: $('meta[name="csrf-token"]').attr('content') })
                         .done(function (response) {
                             reload();
-                            window.crudShowSuccess(response.message);
+
+                            // Si se usó la lista del sistema (sin conexión con el servicio), el aviso se queda hasta que se lea.
+                            if (response.source === 'local') {
+                                Swal.fire({ icon: 'info', title: 'Feriados cargados', text: response.message, confirmButtonColor: '#0372ae', confirmButtonText: 'Entendido' });
+                            } else {
+                                window.crudShowSuccess(response.message);
+                            }
                         })
                         .fail(function (xhr) {
                             window.crudShowError(xhr, 'No se pudieron cargar los feriados.');
+                        })
+                        .always(function () {
+                            $button.prop('disabled', false);
                         });
                 });
             });

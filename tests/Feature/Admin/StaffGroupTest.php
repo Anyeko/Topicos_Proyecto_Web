@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Programming;
 use App\Models\StaffGroup;
 use App\Models\Vehicle;
 use App\Models\Zone;
@@ -341,5 +342,67 @@ class StaffGroupTest extends ProgrammingTestCase
         $this->assertSame([$driver->full_name], $names('driver'));
         $this->assertSame([$assistant->full_name], $names('assistant'));
         $this->assertCount(2, collect($this->getJson('/admin/personnel/search?q=Cami')->json()));
+    }
+
+    // ---- Detalle del grupo -------------------------------------------------------------------------------------------
+
+    public function test_the_list_offers_the_detail_button(): void
+    {
+        $group = $this->group();
+
+        $row = collect($this->rows('/admin/staffgroups'))->firstWhere('name', $group->name);
+
+        $this->assertStringContainsString('btnDetalle', $row['actions']);
+        $this->assertStringContainsString('btnEditar', $row['actions']);
+    }
+
+    public function test_the_detail_shows_the_group_and_its_programmings_by_origin_and_state(): void
+    {
+        $group = $this->group(['name' => 'Grupo Norte']);
+        $this->postJson('/admin/programmings/mass', ['start_date' => self::MONDAY, 'end_date' => self::SUNDAY, 'groups' => [$group->id]])->assertOk();
+        $this->postJson('/admin/programmings', $this->planFor($group, ['start_date' => '2027-03-08', 'end_date' => '2027-03-08']))->assertOk();
+        Programming::where('date', '2027-03-03')->update(['status' => Programming::RESCHEDULED]);
+
+        $response = $this->get("/admin/staffgroups/{$group->id}")->assertOk()
+            ->assertSee('Grupo Norte')
+            ->assertSee($group->zone->name)
+            ->assertSee('Lunes, Miércoles, Viernes')
+            ->assertSee($group->driver->full_name)
+            ->assertSee('Programaciones de este grupo')
+            ->assertSee('Todavía no se cambió el turno, el vehículo ni el personal');
+
+        $html = $response->getContent();
+        $this->assertMatchesRegularExpression('/<b>4<\/b><span>En total<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<b>1<\/b><span>Reprogramadas<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<b>3<\/b><span>Generadas de forma masiva<\/span>/', $html);
+        $this->assertMatchesRegularExpression('/<b>1<\/b><span>Generadas de forma individual<\/span>/', $html);
+    }
+
+    public function test_the_detail_lists_the_changes_of_all_its_programmings(): void
+    {
+        $group = $this->group(['name' => 'Grupo Norte']);
+        $first = $this->programming($group, '2027-03-01');
+        $second = $this->programming($group, '2027-03-03');
+        $other = $this->group(['name' => 'Otro grupo', 'zone_id' => $this->zone('Zona Sur')->id, 'vehicle_id' => $this->vehicle(3)->id]);
+        $foreign = $this->programming($other, '2027-03-01');
+        $night = $this->schedule('Noche', '20:00', '04:00');
+        $vehicle = $this->vehicle(3);
+
+        $this->putJson("/admin/programmings/{$first->id}", ['changes' => [['type' => 'schedule', 'new_id' => $night->id, 'description' => 'Habrá obras']]])->assertOk();
+        $this->putJson("/admin/programmings/{$second->id}", ['changes' => [['type' => 'vehicle', 'new_id' => $vehicle->id, 'description' => 'Se malogró']]])->assertOk();
+        $this->putJson("/admin/programmings/{$foreign->id}", ['changes' => [['type' => 'schedule', 'new_id' => $night->id, 'description' => 'Cambio de otro grupo']]])->assertOk();
+
+        $this->get("/admin/staffgroups/{$group->id}")->assertOk()
+            ->assertSee('Historial de cambios')
+            ->assertSee('Habrá obras')
+            ->assertSee('Se malogró')
+            ->assertSee('Noche (20:00 - 04:00)')
+            ->assertSee('Individual')
+            ->assertDontSee('Cambio de otro grupo');
+    }
+
+    public function test_an_unknown_group_has_no_detail(): void
+    {
+        $this->get('/admin/staffgroups/999')->assertNotFound();
     }
 }

@@ -75,7 +75,7 @@
     <div id="zoneMap" class="zone-map"
         data-refs="{{ json_encode($references) }}"
         data-points="{{ json_encode(isset($zone) ? $zone->points() : []) }}"></div>
-    <div class="form-text zmw-help">Las zonas ya creadas se muestran en rojo como referencia. Dibuje o ajuste el perímetro directamente en el mapa.</div>
+    <div class="form-text zmw-help">Las zonas ya creadas se muestran en rojo como referencia: no se puede dibujar encima de ellas, el punto se ajusta a su borde. Dibuje o ajuste el perímetro directamente en el mapa.</div>
 </div>
 
 <div class="coords-head">

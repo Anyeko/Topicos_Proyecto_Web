@@ -27,7 +27,7 @@
                         <th>Estado</th>
                         <th>Registro</th>
                         <th>Modificación</th>
-                        <th width="110"></th>
+                        <th width="140"></th>
                     </tr>
                 </thead>
             </table>
@@ -64,6 +64,17 @@
         $(function () {
             let liveTimer;
             let liveRequest = 0;
+            const showUrl = @json(route('admin.staffgroups.show', '__ID__'));
+            const $drawer = $('#formDrawer');
+
+            // ---- Detalle del grupo: sus datos y el historial de cambios de sus programaciones ---------------------------
+            $(document).on('click', '.btnDetalle', function () {
+                $drawer.addClass('drawer-xl');
+                window.crudOpenForm(showUrl.replace('__ID__', $(this).data('id')), 'Detalle del grupo', 'Datos del grupo e historial de cambios de sus programaciones.');
+            });
+
+            // El panel ancho es solo para el detalle: el formulario del grupo vuelve a su tamaño.
+            $drawer.on('hidden.bs.offcanvas', function () { $drawer.removeClass('drawer-xl'); });
 
             // ---- Validación en vivo ---------------------------------------------------------------------------------
             // Un solo aviso por campo: los errores del servidor (rojo) o, en cada persona, si hoy está disponible.

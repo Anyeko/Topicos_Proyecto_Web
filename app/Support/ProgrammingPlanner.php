@@ -24,7 +24,8 @@ use Illuminate\Support\Collection;
  * ejecutarlo, así que no depende de que el botón haya sido pulsado.
  *
  * Entrada de {@see self::evaluate()}: start_date, end_date (Y-m-d), days (ISO), zone_id, schedule_id, vehicle_id,
- * driver_id, assistants (ids) e include_holidays (programar también los feriados activos; por defecto no).
+ * driver_id, assistants (ids) e include_holidays (qué feriados activos se programan: true = todos, una lista de fechas
+ * Y-m-d = solo esos, y por defecto ninguno).
  */
 class ProgrammingPlanner
 {
@@ -50,20 +51,22 @@ class ProgrammingPlanner
      * solo los días que faltan. En la modificación de un día sí es un error, porque ese día no se puede omitir.
      *
      * @param  array<string, mixed>  $input
-     * @return array{dates: array<int, string>, skipped: array<string, string>, errors: array<int, string>, suggestions: array<int, string>, warnings: array<int, string>, duplicates: int}
+     * @return array{dates: array<int, string>, skipped: array<string, string>, errors: array<int, string>, suggestions: array<int, string>, warnings: array<int, string>, duplicates: int, people: array<int, array<int, string>>}
      */
     public function evaluate(array $input, ?int $ignoreId = null, bool $skipTakenZoneDays = true): array
     {
         $days = array_map('intval', $input['days'] ?? []);
-        $includeHolidays = (bool) ($input['include_holidays'] ?? false);
-        [$dates, $skipped] = self::dates($input['start_date'], $input['end_date'], $days, $includeHolidays);
+        $choice = $input['include_holidays'] ?? false;
+        [$dates, $skipped, $included] = self::dates(
+            $input['start_date'], $input['end_date'], $days,
+            is_array($choice) ? array_map('strval', $choice) : (bool) $choice,
+        );
         $warnings = [];
 
-        // Con «programar también los feriados» no se omite ninguno: solo se avisa de cuáles se incluyen.
-        if ($includeHolidays && $skipped !== []) {
-            $warnings[] = 'Se programan también ' . count($skipped) . (count($skipped) === 1 ? ' feriado: ' : ' feriados: ')
-                . collect($skipped)->map(fn (string $name, string $date) => Carbon::parse($date)->format('d/m/Y') . " ({$name})")->implode(', ') . '.';
-            $skipped = [];
+        // Los feriados que sí se programan (por la casilla o por haberlos elegido): solo se avisa de cuáles son.
+        if ($included !== []) {
+            $warnings[] = 'Se programan también ' . count($included) . (count($included) === 1 ? ' feriado: ' : ' feriados: ')
+                . collect($included)->map(fn (string $name, string $date) => Carbon::parse($date)->format('d/m/Y') . " ({$name})")->implode(', ') . '.';
         }
 
         if ($dates === []) {
@@ -103,7 +106,16 @@ class ProgrammingPlanner
         $errors = array_merge($errors, $this->crewErrors($driverId, $assistantIds, $ids, $vehicle));
 
         $people = User::with('usertype')->whereIn('id', $ids)->get()->keyBy('id');
-        $errors = array_merge($errors, $this->roleErrors($driverId, $assistantIds, $people));
+        $peopleErrors = [];
+
+        foreach ($this->roleErrors($driverId, $assistantIds, $people) as $problem) {
+            if ($problem['id'] === null) {
+                $errors[] = $problem['text'];
+            } else {
+                $peopleErrors[$problem['id']][] = $problem['text'];
+                $errors[] = "{$people->get($problem['id'])->full_name}: {$problem['text']}";
+            }
+        }
 
         $availability = $this->availability($ids, $dates, $ignoreId);
         $affected = [];
@@ -113,7 +125,8 @@ class ProgrammingPlanner
 
             if ($messages !== []) {
                 $affected[] = $id;
-                $errors = array_merge($errors, $messages);
+                $peopleErrors[$id] = array_merge($peopleErrors[$id] ?? [], $messages);
+                $errors = array_merge($errors, array_map(fn (string $message) => "{$people->get($id)->full_name}: {$message}", $messages));
             }
         }
 
@@ -121,7 +134,7 @@ class ProgrammingPlanner
 
         $suggestions = $affected === [] ? [] : $this->suggestions($affected, $driverId, $ids, $people, $dates, $ignoreId);
 
-        return $this->result($dates, $skipped, $errors, $suggestions, $warnings, $duplicates);
+        return $this->result($dates, $skipped, $errors, $suggestions, $warnings, $duplicates, $peopleErrors);
     }
 
     /**
@@ -174,12 +187,15 @@ class ProgrammingPlanner
 
     /**
      * Los días del rango que corresponden a los días de la semana indicados. Los feriados activos que caen en esos días
-     * no se programan, salvo con $includeHolidays (entonces se incluyen, pero igual se devuelven para poder avisarlos).
+     * no se programan, salvo los que se incluyan: $includeHolidays en verdadero los incluye todos y una lista de fechas
+     * (Y-m-d) incluye solo esas.
      *
      * @param  array<int, int>  $days  días ISO (1 = lunes ... 7 = domingo)
-     * @return array{0: array<int, string>, 1: array<string, string>} fechas (Y-m-d) y feriados que caen en esos días (fecha => descripción)
+     * @param  bool|array<int, string>  $includeHolidays
+     * @return array{0: array<int, string>, 1: array<string, string>, 2: array<string, string>} fechas (Y-m-d), feriados omitidos
+     *                                                                                          y feriados incluidos (fecha => descripción)
      */
-    public static function dates(string $start, string $end, array $days, bool $includeHolidays = false): array
+    public static function dates(string $start, string $end, array $days, bool|array $includeHolidays = false): array
     {
         $from = Carbon::parse($start)->startOfDay();
         $to = Carbon::parse($end)->startOfDay();
@@ -187,6 +203,7 @@ class ProgrammingPlanner
 
         $dates = [];
         $skipped = [];
+        $included = [];
 
         for ($day = $from->copy(), $n = 0; $day->lte($to) && $n < self::MAX_RANGE_DAYS; $day->addDay(), $n++) {
             if (! in_array($day->dayOfWeekIso, $days, true)) {
@@ -196,17 +213,35 @@ class ProgrammingPlanner
             $key = $day->toDateString();
 
             if ($holidays->has($key)) {
-                $skipped[$key] = $holidays[$key]->description;
+                if (! (is_array($includeHolidays) ? in_array($key, $includeHolidays, true) : $includeHolidays)) {
+                    $skipped[$key] = $holidays[$key]->description;
 
-                if (! $includeHolidays) {
                     continue;
                 }
+
+                $included[$key] = $holidays[$key]->description;
             }
 
             $dates[] = $key;
         }
 
-        return [$dates, $skipped];
+        return [$dates, $skipped, $included];
+    }
+
+    /** Cuántos días del rango no son de trabajo del grupo (su día de la semana no está entre los del grupo). */
+    public static function uncoveredDays(string $start, string $end, array $days): int
+    {
+        $from = Carbon::parse($start)->startOfDay();
+        $to = Carbon::parse($end)->startOfDay();
+        $count = 0;
+
+        for ($day = $from->copy(), $n = 0; $day->lte($to) && $n < self::MAX_RANGE_DAYS; $day->addDay(), $n++) {
+            if (! in_array($day->dayOfWeekIso, $days, true)) {
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     /** @param  array<int, int>  $days */
@@ -251,7 +286,11 @@ class ProgrammingPlanner
         return $errors;
     }
 
-    /** Cada persona debe estar activa y ser del tipo que le toca (conductor o ayudante). */
+    /**
+     * Cada persona debe estar activa y ser del tipo que le toca (conductor o ayudante).
+     *
+     * @return array<int, array{id: int|null, text: string}> el problema y de quién es (null si no se sabe de quién)
+     */
     private function roleErrors(?int $driverId, array $assistantIds, Collection $people): array
     {
         $errors = [];
@@ -266,11 +305,11 @@ class ProgrammingPlanner
             $person = $people->get($id);
 
             if (! $person || ! $person->isPersonnel()) {
-                $errors[] = 'Una de las personas elegidas no existe en el personal.';
+                $errors[] = ['id' => null, 'text' => 'Una de las personas elegidas no existe en el personal.'];
             } elseif (! $person->status) {
-                $errors[] = "{$person->full_name}: Está inactivo en el personal y no se le puede asignar.";
+                $errors[] = ['id' => $id, 'text' => 'Está inactivo en el personal y no se le puede asignar.'];
             } elseif ($person->usertype?->name !== $role) {
-                $errors[] = "{$person->full_name}: Es {$person->usertype?->name} y aquí se necesita un {$role}.";
+                $errors[] = ['id' => $id, 'text' => "Es {$person->usertype?->name} y aquí se necesita un {$role}."];
             }
         }
 
@@ -350,7 +389,12 @@ class ProgrammingPlanner
         return $result;
     }
 
-    /** @param  array{contract: array<int, string>, vacation: array<int, string>, busy: array<string, array<int, string>>}  $status */
+    /**
+     * Los problemas de una persona, sin su nombre (quien llama lo antepone donde hace falta).
+     *
+     * @param  array{contract: array<int, string>, vacation: array<int, string>, busy: array<string, array<int, string>>}  $status
+     * @return array<int, string>
+     */
     private function availabilityErrors(?User $person, array $status): array
     {
         if (! $person || $status === []) {
@@ -360,11 +404,11 @@ class ProgrammingPlanner
         $errors = [];
 
         if ($status['contract']) {
-            $errors[] = "{$person->full_name}: Empleado no disponible por razones de contrato: no tiene un contrato vigente (" . self::affects($status['contract']) . ').';
+            $errors[] = 'Empleado no disponible por razones de contrato: no tiene un contrato vigente (' . self::affects($status['contract']) . ').';
         }
 
         if ($status['vacation']) {
-            $errors[] = "{$person->full_name}: Tiene vacaciones aprobadas (" . self::affects($status['vacation']) . ').';
+            $errors[] = 'Tiene vacaciones aprobadas (' . self::affects($status['vacation']) . ').';
         }
 
         // Ya está en otra programación esos días (el mismo día no puede salir en dos recorridos).
@@ -377,7 +421,7 @@ class ProgrammingPlanner
         }
 
         foreach ($byPlace as $place => $dates) {
-            $errors[] = "{$person->full_name}: Ya está programado en {$place} (" . self::affects($dates) . ').';
+            $errors[] = "Ya está programado en {$place} (" . self::affects($dates) . ').';
         }
 
         return $errors;
@@ -501,12 +545,17 @@ class ProgrammingPlanner
         return 'afecta ' . implode(', ', $shown) . ($rest > 0 ? " y {$rest} " . ($rest === 1 ? 'día' : 'días') . ' más' : '');
     }
 
-    /** @return array{dates: array<int, string>, skipped: array<string, string>, errors: array<int, string>, suggestions: array<int, string>, warnings: array<int, string>, duplicates: int} */
-    private function result(array $dates, array $skipped, array $errors, array $suggestions = [], array $warnings = [], int $duplicates = 0): array
+    /**
+     * «people» dice, por persona (id), qué problemas tiene ella en particular: la pantalla los muestra bajo cada selector.
+     *
+     * @param  array<int, array<int, string>>  $people
+     * @return array{dates: array<int, string>, skipped: array<string, string>, errors: array<int, string>, suggestions: array<int, string>, warnings: array<int, string>, duplicates: int, people: array<int, array<int, string>>}
+     */
+    private function result(array $dates, array $skipped, array $errors, array $suggestions = [], array $warnings = [], int $duplicates = 0, array $people = []): array
     {
         return [
             'dates' => $dates, 'skipped' => $skipped, 'errors' => array_values(array_unique($errors)),
-            'suggestions' => $suggestions, 'warnings' => $warnings, 'duplicates' => $duplicates,
+            'suggestions' => $suggestions, 'warnings' => $warnings, 'duplicates' => $duplicates, 'people' => $people,
         ];
     }
 

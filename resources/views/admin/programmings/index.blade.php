@@ -129,13 +129,20 @@
                 reload();
             });
 
+            // ---- Panel lateral: ancho para el detalle, modificar y la masiva; el formulario de alta, normal ------------------
+            const $drawer = $('#formDrawer');
+
+            $drawer.on('hidden.bs.offcanvas', function () { $drawer.removeClass('drawer-xl'); });
+            $(document).on('click', '.btnDetalle, .btnEditar, #btnMass', function () { $drawer.addClass('drawer-xl'); });
+            $('#btnNuevo').on('click', function () { $drawer.removeClass('drawer-xl'); });
+
             // ---- Detalle, masiva y finalizar -------------------------------------------------------------------------
             $(document).on('click', '.btnDetalle', function () {
                 window.crudOpenForm(showUrl.replace('__ID__', $(this).data('id')), 'Detalle de la programación', 'Datos del recorrido e historial de cambios.');
             });
 
             $('#btnMass').on('click', function () {
-                window.crudOpenForm(massUrl, 'Programación masiva', 'Programe varios grupos a la vez para un mismo rango de fechas.');
+                window.crudOpenForm(massUrl, 'Programación masiva', 'Genere la programación de todos los grupos para un mismo rango de fechas.');
             });
 
             $(document).on('submit', '.frmFinish', function (e) {
@@ -198,7 +205,7 @@
             }
 
             // =========================================================================================================
-            // Formulario de programación (individual y modificación)
+            // Formulario de programación (alta individual por rango)
             // =========================================================================================================
             let groups = [];
             let planShown = false;
@@ -288,7 +295,7 @@
                         })
                         .fail(function (xhr) {
                             if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.plan) {
-                                renderPlan(xhr.responseJSON.plan, !$form.find('[name="date"]').length);
+                                renderPlan(xhr.responseJSON.plan, true);
                             } else {
                                 window.crudShowError(xhr, 'La programación no se pudo guardar.');
                                 $submit.prop('disabled', false);
@@ -302,7 +309,7 @@
                 const $button = $(this).prop('disabled', true);
 
                 $.post($form.data('validate-url'), plainData($form))
-                    .done(function (plan) { renderPlan(plan, !$form.find('[name="date"]').length); })
+                    .done(function (plan) { renderPlan(plan, true); })
                     .fail(function (xhr) { window.crudShowError(xhr, 'No se pudo validar la disponibilidad.'); })
                     .always(function () { $button.prop('disabled', false); });
             });
@@ -336,89 +343,8 @@
                 }
             });
 
-            // =========================================================================================================
-            // Programación masiva
-            // =========================================================================================================
-            function renderMass(plan) {
-                const $banner = $('#massBanner');
-                $('#massForm .mass-result').prop('hidden', true).empty();
-                $('#massForm .mass-group').removeClass('is-ok is-bad');
-
-                if (!plan.groups.length) {
-                    setBanner($banner, 'bad', '<div class="pb-title"><i class="bi bi-exclamation-triangle-fill"></i> Hay errores que corregir</div>' + list(plan.errors));
-                    $('#btnSaveMass').prop('disabled', true);
-                    return;
-                }
-
-                plan.groups.forEach(function (group) {
-                    const $row = $('#massForm .mass-group[data-id="' + group.id + '"]');
-                    const $result = $row.find('.mass-result');
-
-                    $row.addClass(group.ok ? 'is-ok' : 'is-bad');
-                    $result.html(group.ok
-                        ? '<div class="pb-title"><i class="bi bi-check-circle-fill"></i> Se generarán ' + group.count + (group.count === 1 ? ' programación' : ' programaciones') + '</div>' + notesHtml(group)
-                        : errorsHtml(group)).prop('hidden', false);
-                });
-
-                const count = plan.groups.length;
-
-                setBanner($banner, plan.ok ? 'ok' : 'bad', plan.ok
-                    ? '<div class="pb-title"><i class="bi bi-check-circle-fill"></i> Todo está correcto. Puede guardar la programación.</div>'
-                        + '<div class="pb-sub">Se generarán ' + plan.total + (plan.total === 1 ? ' programación' : ' programaciones') + ' de ' + count + (count === 1 ? ' grupo.' : ' grupos.') + '</div>'
-                    : '<div class="pb-title"><i class="bi bi-exclamation-triangle-fill"></i> Hay grupos con errores</div>'
-                        + '<div class="pb-sub">Corrija los grupos marcados en rojo o quítelos de la selección para poder guardar.</div>');
-                $('#btnSaveMass').prop('disabled', !plan.ok);
-            }
-
-            let massShown = false;
-
-            window.massFormReady = function () {
-                const $form = $('#massForm');
-                massShown = false;
-
-                $form.off('submit.mass').on('submit.mass', function (e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    const $submit = $('#btnSaveMass').prop('disabled', true);
-
-                    $.ajax({ url: $form.attr('action'), type: 'POST', data: new FormData(this), processData: false, contentType: false })
-                        .done(function (response) {
-                            window.crudDrawer.hide();
-                            reload();
-                            window.crudShowSuccess(response.message);
-                        })
-                        .fail(function (xhr) {
-                            if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.plan) {
-                                renderMass(xhr.responseJSON.plan);
-                            } else {
-                                window.crudShowError(xhr, 'Las programaciones no se pudieron guardar.');
-                                $submit.prop('disabled', false);
-                            }
-                        });
-                });
-            };
-
-            $(document).on('click', '#btnValidateMass', function () {
-                const $form = $('#massForm');
-                const $button = $(this).prop('disabled', true);
-
-                $.post($form.data('validate-url'), plainData($form))
-                    .done(function (plan) { massShown = true; renderMass(plan); })
-                    .fail(function (xhr) { window.crudShowError(xhr, 'No se pudo validar la disponibilidad.'); })
-                    .always(function () { $button.prop('disabled', false); });
-            });
-
-            $(document).on('input change', '#massForm :input', function () {
-                if (this.id === 'massAll') {
-                    $('#massForm [name="groups[]"]').prop('checked', this.checked);
-                }
-                if (this.id !== 'btnValidateMass') {
-                    $('#btnSaveMass').prop('disabled', true);
-                    if (massShown) {
-                        setBanner($('#massBanner'), 'info', '<div class="pb-title"><i class="bi bi-info-circle-fill"></i> Los datos han cambiado. Valide la disponibilidad nuevamente.</div>');
-                    }
-                }
-            });
+            @include('admin.programmings.partials.mass-scripts')
+            @include('admin.programmings.partials.modify-scripts')
         });
     </script>
 @stop

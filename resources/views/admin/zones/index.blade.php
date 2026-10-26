@@ -116,7 +116,7 @@
             L.drawLocal.draw.toolbar.buttons.polygon = 'Dibujar el perímetro de la zona';
             L.drawLocal.draw.handlers.polygon.tooltip = {
                 start: 'Haga clic para empezar a dibujar la zona.',
-                cont: 'Haga clic para continuar el dibujo.',
+                cont: 'Haga clic para continuar el dibujo. Dentro de otra zona, el punto se ajusta a su borde.',
                 end: 'Haga clic en el primer punto para cerrar la zona.'
             };
             L.drawLocal.draw.handlers.polygon.error = '<strong>Error:</strong> los lados del perímetro no pueden cruzarse.';
@@ -134,6 +134,261 @@
 
             const round7 = (n) => Math.round(Number(n) * 1e7) / 1e7;
             const validNumber = (v) => v !== null && v !== '' && !isNaN(Number(v));
+
+            // =====================================================================================================
+            // Ajuste al borde de las otras zonas
+            // =====================================================================================================
+            // Un punto no puede quedar dentro de otra zona: si se coloca (o se arrastra) adentro, se mueve al borde más
+            // cercano de esa zona. Así se dibuja «hasta el borde máximo» sin quedar encima. La función de ajuste llega en la
+            // opción `snap` del polígono (Leaflet.draw la conserva en `options`) y se aplica en tres momentos: al agregar un
+            // punto, al mover el cursor (para que la guía y el texto muestren dónde caerá el punto) y al arrastrar un punto.
+            const SNAP_TOLERANCE_M = 0.5;  // a menos de medio metro del borde se considera que ya está sobre el borde
+            const METERS_PER_DEGREE = 111320;
+
+            // ¿El punto está dentro del anillo [[lat, lng], ...]? (trazado de rayos)
+            function insideRing(lat, lng, ring) {
+                let inside = false;
+                for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+                    const yi = ring[i][0], xi = ring[i][1], yj = ring[j][0], xj = ring[j][1];
+                    if ((yi > lat) !== (yj > lat) && lng < (xj - xi) * (lat - yi) / (yj - yi) + xi) {
+                        inside = !inside;
+                    }
+                }
+                return inside;
+            }
+
+            // Punto del borde del anillo más cercano a (lat, lng), con su distancia en metros.
+            function nearestOnRing(lat, lng, ring) {
+                const k = Math.cos(lat * Math.PI / 180);   // los grados de longitud miden menos al alejarse del ecuador
+                let best = { d: Infinity, lat: lat, lng: lng };
+
+                ring.forEach(function (a, i) {
+                    const b = ring[(i + 1) % ring.length];
+                    const ax = (a[1] - lng) * k, ay = a[0] - lat, bx = (b[1] - lng) * k, by = b[0] - lat;
+                    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+                    const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+                    const px = ax + t * dx, py = ay + t * dy;   // el punto más cercano del lado, relativo al punto original
+                    const d = Math.hypot(px, py);
+
+                    if (d < best.d) {
+                        best = { d: d, lat: lat + py, lng: lng + px / k };
+                    }
+                });
+
+                best.meters = best.d * METERS_PER_DEGREE;
+
+                return best;
+            }
+
+            // Crea la función de ajuste para unas zonas de referencia: recibe un L.LatLng y devuelve el mismo objeto si no
+            // hay nada que ajustar, o uno nuevo sobre el borde de la zona en la que caía.
+            function makeSnapper(zones) {
+                return function (latlng) {
+                    let lat = latlng.lat, lng = latlng.lng, moved = false;
+
+                    // Varias pasadas: al subir al borde de una zona se podría caer dentro de otra que está pegada.
+                    for (let pass = 0; pass < 4; pass++) {
+                        let changed = false;
+
+                        zones.forEach(function (zone) {
+                            if (zone.points.length < 3 || !insideRing(lat, lng, zone.points)) {
+                                return;
+                            }
+                            const edge = nearestOnRing(lat, lng, zone.points);
+                            if (edge.meters > SNAP_TOLERANCE_M) {
+                                lat = edge.lat;
+                                lng = edge.lng;
+                                changed = moved = true;
+                            }
+                        });
+
+                        if (!changed) {
+                            break;
+                        }
+                    }
+
+                    return moved ? L.latLng(lat, lng) : latlng;
+                };
+            }
+
+            // =====================================================================================================
+            // Que el dibujo no pase por encima ni rodee otras zonas
+            // =====================================================================================================
+            // Ajustar los puntos no basta: un lado recto puede atravesar una zona (aunque sus dos puntos estén fuera) y un
+            // polígono puede rodear una zona por completo. Por eso, además de ajustar los puntos:
+            //  - no se acepta un punto si el lado que lo une con el anterior pasa por encima de una zona;
+            //  - no se deja cerrar un polígono si algún lado (incluido el de cierre) atraviesa una zona o si cubre una por completo.
+            // Un lado puede meterse hasta CROSS_TOLERANCE_M en una zona (esquinas y bordes que no coinciden exactamente).
+            const CROSS_TOLERANCE_M = 3;
+            const SAMPLE_STEP_M = 2;
+            const MAX_SAMPLES = 600;
+            const escapeHtml = (text) => $('<div>').text(text).html();   // los avisos de Leaflet.draw se escriben como HTML
+
+            // Una zona con su caja y unos puntos bien adentro: si alguno queda dentro del dibujo, el dibujo la cubre.
+            function prepareZone(zone) {
+                const lats = zone.points.map((p) => p[0]), lngs = zone.points.map((p) => p[1]);
+                const box = { minLat: Math.min.apply(null, lats), maxLat: Math.max.apply(null, lats), minLng: Math.min.apply(null, lngs), maxLng: Math.max.apply(null, lngs) };
+                const inner = [];
+                const N = 8;
+
+                for (let i = 1; i < N; i++) {
+                    for (let j = 1; j < N; j++) {
+                        const lat = box.minLat + (box.maxLat - box.minLat) * i / N, lng = box.minLng + (box.maxLng - box.minLng) * j / N;
+                        if (insideRing(lat, lng, zone.points) && nearestOnRing(lat, lng, zone.points).meters > SNAP_TOLERANCE_M) {
+                            inner.push([lat, lng]);
+                        }
+                    }
+                }
+
+                return { name: zone.name, points: zone.points, box: box, inner: inner };
+            }
+
+            // Revisa un lado o un polígono contra las zonas; devuelve el aviso (texto) del problema o null si está bien.
+            function makeChecker(zones) {
+                const prepared = zones.filter((zone) => zone.points.length >= 3).map(prepareZone);
+
+                // El lado de a a b: se recorre cada pocos metros y no debe estar bien adentro de ninguna zona.
+                function segment(a, b) {
+                    const k = Math.cos(a.lat * Math.PI / 180);
+                    const lengthM = Math.hypot((b.lng - a.lng) * k, b.lat - a.lat) * METERS_PER_DEGREE;
+                    const n = Math.max(2, Math.min(MAX_SAMPLES, Math.ceil(lengthM / SAMPLE_STEP_M)));
+                    const minLat = Math.min(a.lat, b.lat), maxLat = Math.max(a.lat, b.lat), minLng = Math.min(a.lng, b.lng), maxLng = Math.max(a.lng, b.lng);
+
+                    for (let z = 0; z < prepared.length; z++) {
+                        const zone = prepared[z];
+                        if (maxLat < zone.box.minLat || minLat > zone.box.maxLat || maxLng < zone.box.minLng || minLng > zone.box.maxLng) {
+                            continue;
+                        }
+                        for (let i = 1; i < n; i++) {
+                            const lat = a.lat + (b.lat - a.lat) * i / n, lng = a.lng + (b.lng - a.lng) * i / n;
+                            if (insideRing(lat, lng, zone.points) && nearestOnRing(lat, lng, zone.points).meters > CROSS_TOLERANCE_M) {
+                                return 'El lado entre esos puntos pasa por encima de la zona «' + escapeHtml(zone.name) + '». Siga el borde de la zona con más puntos.';
+                            }
+                        }
+                    }
+
+                    return null;
+                }
+
+                // El polígono cerrado: todos sus lados y que no cubra ninguna zona.
+                function shape(points) {
+                    for (let i = 0; i < points.length; i++) {
+                        const problem = segment(points[i], points[(i + 1) % points.length]);
+                        if (problem) {
+                            return problem;
+                        }
+                    }
+
+                    const ring = points.map((p) => [p.lat, p.lng]);
+                    for (let z = 0; z < prepared.length; z++) {
+                        if (prepared[z].inner.some((p) => insideRing(p[0], p[1], ring))) {
+                            return 'El perímetro cubriría la zona «' + escapeHtml(prepared[z].name) + '». Dibújelo fuera de las zonas ya creadas.';
+                        }
+                    }
+
+                    return null;
+                }
+
+                return { segment: segment, shape: shape };
+            }
+
+            // Leaflet.draw no sabe de otras zonas: se le engancha el ajuste (una sola vez) en los puntos del dibujo
+            // (addVertex), en la guía que sigue al cursor (_onMouseMove) y en el arrastre de puntos al ajustar el perímetro.
+            if (!L.Draw.Polyline.prototype._zoneSnapPatched) {
+                const drawing = L.Draw.Polyline.prototype;
+                const snapped = (handler, latlng) => (handler.options.snap ? handler.options.snap(latlng) : latlng);
+                const addVertex = drawing.addVertex;
+                const onMouseMove = drawing._onMouseMove;
+                const onMarkerDrag = L.Edit.PolyVerticesEdit.prototype._onMarkerDrag;
+                const shapeIsValid = L.Draw.Polygon.prototype._shapeIsValid;
+
+                // Aviso rojo de Leaflet.draw (el mismo de «los lados no pueden cruzarse») con el motivo.
+                const showProblem = function (handler, message) {
+                    handler.options.drawError = L.extend({}, handler.options.drawError, { message: message });
+                    handler._showErrorTooltip();
+                };
+
+                drawing.addVertex = function (latlng) {
+                    const fixed = snapped(this, latlng);
+                    const check = this.options.check;
+
+                    if (check && this._markers.length >= 1) {
+                        const problem = check.segment(this._markers[this._markers.length - 1].getLatLng(), fixed);
+                        if (problem) {
+                            showProblem(this, problem);
+                            return;
+                        }
+                    }
+
+                    return addVertex.call(this, fixed);
+                };
+
+                // Cerrar el polígono (clic en el primer punto, doble clic o «Terminar»): se revisa el lado de cierre y que no cubra una zona.
+                L.Draw.Polygon.prototype._shapeIsValid = function () {
+                    if (!shapeIsValid.call(this)) {
+                        return false;
+                    }
+                    const check = this.options.check;
+                    const problem = check && check.shape(this._markers.map((marker) => marker.getLatLng()));
+                    if (problem) {
+                        showProblem(this, problem);
+                        return false;
+                    }
+                    return true;
+                };
+
+                // El marcador invisible que recibe los clics se queda bajo el cursor (si se moviera, no llegarían los clics);
+                // solo cambian el punto actual, el texto y la línea guía.
+                drawing._onMouseMove = function (e) {
+                    onMouseMove.call(this, e);
+                    const fixed = snapped(this, this._currentLatLng);
+                    if (fixed !== this._currentLatLng) {
+                        this._currentLatLng = fixed;
+                        this._updateTooltip(fixed);
+                        this._updateGuide(this._map.latLngToLayerPoint(fixed));
+                    }
+                };
+
+                L.Edit.PolyVerticesEdit.prototype._onMarkerDrag = function (e) {
+                    const options = this._poly.options;
+                    const marker = e.target;
+
+                    if (options.snap) {
+                        const fixed = options.snap(marker.getLatLng());
+                        if (fixed !== marker.getLatLng()) {
+                            marker.setLatLng(fixed);
+                        }
+                    }
+
+                    // Si con el punto en su nueva posición el perímetro pasaría por encima de una zona (o la cubriría), el
+                    // punto se queda donde estaba y el aviso lo explica, igual que cuando los lados se cruzan. Si el
+                    // perímetro ya estaba así antes de moverlo (una zona guardada que se montaba un poco), no se bloquea
+                    // el arrastre: el aviso en vivo y el servidor siguen avisando.
+                    if (options.check) {
+                        const shape = this._defaultShape();
+                        let problem = options.check.shape(shape.map((latlng, i) => (i === marker._index ? marker.getLatLng() : latlng)));
+                        if (problem && options.check.shape(shape)) {
+                            problem = null;
+                        }
+                        if (problem) {
+                            marker.setLatLng(shape[marker._index]);
+                            const tooltip = this._poly._map._editTooltip;
+                            if (tooltip) {
+                                tooltip.updateContent({ text: problem });
+                                clearTimeout(this._zoneProblemTimer);
+                                this._zoneProblemTimer = setTimeout(function () {
+                                    tooltip.updateContent({ text: L.drawLocal.edit.handlers.edit.tooltip.text, subtext: L.drawLocal.edit.handlers.edit.tooltip.subtext });
+                                }, 2500);
+                            }
+                            return;
+                        }
+                    }
+
+                    return onMarkerDrag.call(this, e);
+                };
+
+                drawing._zoneSnapPatched = true;
+            }
 
             // =====================================================================================================
             // Formulario: mapa para trazar el perímetro + lista de coordenadas
@@ -167,11 +422,13 @@
 
                 const drawn = L.featureGroup().addTo(map);
                 const $points = $('#zonePoints');
+                const snapOutside = makeSnapper(references);
+                const checkZones = makeChecker(references);
 
                 map.addControl(new L.Control.Draw({
                     position: 'topleft',
                     draw: {
-                        polygon: { allowIntersection: false, showArea: true, shapeOptions: { color: COLOR_OWN, weight: 3, fillOpacity: 0.2 } },
+                        polygon: { allowIntersection: false, showArea: true, snap: snapOutside, check: checkZones, shapeOptions: { color: COLOR_OWN, weight: 3, fillOpacity: 0.2 } },
                         polyline: false, rectangle: false, circle: false, marker: false, circlemarker: false
                     },
                     edit: { featureGroup: drawn, remove: true }
@@ -186,7 +443,8 @@
                     drawn.clearLayers();
                     const pts = validPoints();
                     if (pts.length >= 3) {
-                        drawn.addLayer(L.polygon(pts, { color: COLOR_OWN, weight: 3, fillOpacity: 0.2 }));
+                        // `snap` y `check`: al ajustar el perímetro, los puntos arrastrados tampoco entran en otras zonas ni las cubren.
+                        drawn.addLayer(L.polygon(pts, { color: COLOR_OWN, weight: 3, fillOpacity: 0.2, snap: snapOutside, check: checkZones }));
                     } else if (pts.length === 2) {
                         drawn.addLayer(L.polyline(pts, { color: COLOR_OWN, weight: 3, dashArray: '6 6' }));
                     }

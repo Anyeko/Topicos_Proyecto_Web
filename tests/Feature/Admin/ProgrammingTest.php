@@ -3,6 +3,7 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Attendance;
+use App\Models\ChangeReason;
 use App\Models\Contract;
 use App\Models\Holiday;
 use App\Models\Programming;
@@ -56,6 +57,8 @@ class ProgrammingTest extends ProgrammingTestCase
 
         $this->assertSame('2027-03-01', $row['date_iso']);
         $this->assertStringContainsString('01/03/2027', $row['date']);
+        // Debajo de la fecha va el día de la semana (el 1 de marzo de 2027 es lunes).
+        $this->assertStringContainsString('<small>lunes</small>', $row['date']);
         $this->assertStringContainsString('Programado', $row['status']);
         $this->assertSame($group->zone->name, $row['zone']);
         $this->assertStringContainsString('Mañana', $row['schedule']);
@@ -530,149 +533,290 @@ class ProgrammingTest extends ProgrammingTestCase
         $this->assertSame(3, Programming::count());
     }
 
-    // ---- Modificar -------------------------------------------------------------------------------------------------
+    // ---- Modificar (reprogramar un día) ---------------------------------------------------------------------------------
 
-    public function test_the_edit_form_loads_the_programming(): void
+    /** El cuerpo de un cambio de «Modificar programación». */
+    private function change(string $type, int $newId, array $overrides = []): array
+    {
+        return array_merge(['type' => $type, 'new_id' => $newId, 'reason_id' => '', 'description' => 'Por una razón'], $overrides);
+    }
+
+    public function test_the_modify_form_offers_the_three_kinds_of_change(): void
     {
         $group = $this->group();
-        $programming = $this->programming($group, '2027-03-03', ['notes' => 'Revisar la ruta']);
+        $programming = $this->programming($group, '2027-03-03');
+        ChangeReason::create(['name' => 'Imprevistos', 'description' => 'Algo inesperado', 'status' => true]);
+        ChangeReason::create(['name' => 'Motivo viejo', 'status' => false]);
 
         $this->get("/admin/programmings/{$programming->id}/edit")
             ->assertOk()
-            ->assertSee('2027-03-03')
-            ->assertSee($group->name)
+            ->assertSee('Cambio de turno')
+            ->assertSee('Cambio de vehículo')
+            ->assertSee('Cambio de personal')
+            ->assertSee('Cambios registrados')
+            ->assertSee('Agregar cambio')
+            ->assertSee('Turno actual')
+            ->assertSee('Mañana (04:00 - 12:00)')
             ->assertSee($group->zone->name)
-            ->assertSee($group->driver->full_name)
-            ->assertSee('Revisar la ruta')
-            ->assertSee('Validar disponibilidad');
+            ->assertSee($group->name)
+            ->assertSee('Conductor — ' . $group->driver->full_name, false)
+            ->assertSee('Imprevistos')
+            ->assertDontSee('Motivo viejo');
     }
 
-    public function test_validating_an_edit_ignores_the_programming_itself(): void
+    public function test_a_schedule_change_reprograms_the_day_and_logs_the_reason(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, '2027-03-03');
-
-        // Con la misma fecha, vehículo y personal no hay choque consigo misma.
-        $this->validatePlan(['date' => '2027-03-03', 'schedule_id' => $group->schedule_id, 'vehicle_id' => $group->vehicle_id,
-            'driver_id' => $group->driver_id, 'assistants' => $group->assistants->pluck('id')->all()], "/{$programming->id}")
-            ->assertJson(['ok' => true, 'count' => 1]);
-    }
-
-    public function test_a_programming_can_be_modified_and_every_change_is_logged(): void
-    {
-        $group = $this->group();
-        $programming = $this->programming($group, '2027-03-03');
-        $newDriver = $this->driver(['name' => 'Nuevo']);
-        $newVehicle = $this->vehicle(3);
         $night = $this->schedule('Noche', '20:00', '04:00');
+        $reason = ChangeReason::create(['name' => 'Obras o cierre de vías', 'status' => true]);
 
         $this->putJson("/admin/programmings/{$programming->id}", [
-            'date' => '2027-03-04', 'schedule_id' => $night->id, 'vehicle_id' => $newVehicle->id,
-            'driver_id' => $newDriver->id, 'assistants' => $group->assistants->pluck('id')->all(), 'notes' => 'Cambio por falla',
-        ])->assertOk()->assertJson(['message' => 'Programación actualizada']);
+            'changes' => [$this->change('schedule', $night->id, ['reason_id' => $reason->id, 'description' => 'Habrá obras por la mañana'])],
+        ])->assertOk()->assertJson(['message' => 'Programación reprogramada: se registró 1 cambio']);
 
         $programming->refresh();
-        $this->assertSame('2027-03-04', $programming->date->toDateString());
+        $this->assertSame(Programming::RESCHEDULED, $programming->status);
         $this->assertSame($night->id, $programming->schedule_id);
-        $this->assertSame($newVehicle->id, $programming->vehicle_id);
-        $this->assertSame($newDriver->id, $programming->driver_id);
-        $this->assertSame('Cambio por falla', $programming->notes);
+        $this->assertSame('2027-03-03', $programming->date->toDateString(), 'El día no cambia');
         $this->assertSame($group->zone_id, $programming->zone_id, 'La zona no cambia');
+        $this->assertSame($group->vehicle_id, $programming->vehicle_id);
 
-        $change = $programming->changes()->first();
-        $this->assertSame(ProgrammingChange::UPDATED, $change->action);
-        $labels = collect($change->changes)->pluck('label')->all();
-        $this->assertSame(['Fecha', 'Turno', 'Vehículo', 'Conductor', 'Observaciones'], $labels);
-        $this->assertSame(['label' => 'Conductor', 'from' => $group->driver->full_name, 'to' => $newDriver->full_name], collect($change->changes)->firstWhere('label', 'Conductor'));
-        $this->assertSame(['label' => 'Fecha', 'from' => '03/03/2027', 'to' => '04/03/2027'], collect($change->changes)->firstWhere('label', 'Fecha'));
+        $event = $programming->changes()->first();
+        $this->assertSame(ProgrammingChange::UPDATED, $event->action);
+        $this->assertSame(ProgrammingChange::INDIVIDUAL, $event->origin);
+        $this->assertSame([[
+            'type' => 'schedule', 'label' => 'Turno', 'from' => 'Mañana (04:00 - 12:00)', 'to' => 'Noche (20:00 - 04:00)',
+            'reason_id' => $reason->id, 'reason' => 'Obras o cierre de vías', 'description' => 'Habrá obras por la mañana',
+        ]], $event->changes);
     }
 
-    public function test_replacing_an_assistant_is_logged_with_the_names(): void
+    public function test_several_changes_are_registered_together_in_one_movement(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, '2027-03-03');
+        $night = $this->schedule('Noche', '20:00', '04:00');
+        $vehicle = $this->vehicle(3);
+        $newDriver = $this->driver(['name' => 'Nuevo conductor']);
+        $newAssistant = $this->assistant(['name' => 'Nuevo ayudante']);
+        $oldAssistant = $group->assistants->first();
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [
+            $this->change('schedule', $night->id),
+            $this->change('vehicle', $vehicle->id),
+            $this->change('staff', $newDriver->id, ['old_id' => $group->driver_id]),
+            $this->change('staff', $newAssistant->id, ['old_id' => $oldAssistant->id]),
+        ]])->assertOk()->assertJson(['message' => 'Programación reprogramada: se registraron 4 cambios']);
+
+        $programming->refresh();
+        $this->assertSame($night->id, $programming->schedule_id);
+        $this->assertSame($vehicle->id, $programming->vehicle_id);
+        $this->assertSame($newDriver->id, $programming->driver_id);
+        $this->assertSame([$newAssistant->id], $programming->assistants->pluck('id')->all());
+
+        $this->assertSame(1, $programming->changes()->count(), 'Todos los cambios son un solo movimiento');
+        $items = collect($programming->changes()->first()->changes);
+        $this->assertSame(['schedule', 'vehicle', 'driver', 'assistant'], $items->pluck('type')->all());
+        $this->assertSame(['Turno', 'Vehículo', 'Conductor', 'Ayudante'], $items->pluck('label')->all());
+        $this->assertSame([$group->driver->full_name, $newDriver->full_name], [$items[2]['from'], $items[2]['to']]);
+        $this->assertSame([$oldAssistant->full_name, $newAssistant->full_name], [$items[3]['from'], $items[3]['to']]);
+    }
+
+    public function test_a_replaced_assistant_keeps_the_position_of_the_others(): void
+    {
+        $group = $this->group();
+        $second = $this->assistant(['name' => 'Segundo']);
+        $group->syncAssistants([$group->assistants->first()->id, $second->id]);
+        $programming = $this->programming($group->fresh(), '2027-03-03', ['vehicle_id' => $this->vehicle(4)->id]);
         $replacement = $this->assistant(['name' => 'Reemplazo']);
 
-        $this->putJson("/admin/programmings/{$programming->id}", [
-            'date' => '2027-03-03', 'schedule_id' => $group->schedule_id, 'vehicle_id' => $group->vehicle_id,
-            'driver_id' => $group->driver_id, 'assistants' => [$replacement->id],
-        ])->assertOk();
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('staff', $replacement->id, ['old_id' => $group->assistants->first()->id])]])->assertOk();
 
-        $change = $programming->changes()->first();
-        $this->assertSame([['label' => 'Ayudantes', 'from' => $group->assistants->first()->full_name, 'to' => $replacement->full_name]], $change->changes);
+        $this->assertSame([$replacement->id, $second->id], $programming->fresh()->assistants->pluck('id')->all());
     }
 
-    public function test_saving_without_changes_leaves_no_history_entry(): void
+    public function test_each_change_needs_a_reason(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, '2027-03-03');
+        $night = $this->schedule('Noche', '20:00', '04:00');
 
-        $this->putJson("/admin/programmings/{$programming->id}", [
-            'date' => '2027-03-03', 'schedule_id' => $group->schedule_id, 'vehicle_id' => $group->vehicle_id,
-            'driver_id' => $group->driver_id, 'assistants' => $group->assistants->pluck('id')->all(),
-        ])->assertOk()->assertJson(['message' => 'No hubo cambios que guardar']);
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('schedule', $night->id, ['description' => ''])]])
+            ->assertStatus(422)
+            ->assertJsonPath('plan.errors.0', 'Cambio 1: indique el motivo del cambio (elija uno predefinido o escríbalo).');
 
+        $programming->refresh();
+        $this->assertSame(Programming::SCHEDULED, $programming->status, 'Sin motivo no se reprograma');
+        $this->assertSame($group->schedule_id, $programming->schedule_id);
         $this->assertSame(0, $programming->changes()->count());
     }
 
-    public function test_a_modification_is_validated_like_a_new_programming(): void
+    public function test_the_reason_can_be_a_predefined_one_or_only_text(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $night = $this->schedule('Noche', '20:00', '04:00');
+        $vehicle = $this->vehicle(3);
+        $reason = ChangeReason::create(['name' => 'Imprevistos', 'status' => true]);
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [
+            $this->change('schedule', $night->id, ['reason_id' => $reason->id, 'description' => '']),
+            $this->change('vehicle', $vehicle->id, ['description' => 'Solo un texto']),
+        ]])->assertOk();
+
+        $items = collect($programming->changes()->first()->changes);
+        $this->assertSame(['Imprevistos', null], $items->pluck('reason')->all());
+        $this->assertSame([null, 'Solo un texto'], $items->pluck('description')->all());
+    }
+
+    public function test_the_changes_are_checked_like_a_new_programming(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, '2027-03-03');
         $other = $this->otherGroup();
-        $this->programming($other, '2027-03-04');
+        $this->programming($other, '2027-03-03');
 
-        // La misma persona (conductor del otro grupo) ya sale el día 4.
-        $this->putJson("/admin/programmings/{$programming->id}", [
-            'date' => '2027-03-04', 'schedule_id' => $group->schedule_id, 'vehicle_id' => $group->vehicle_id,
-            'driver_id' => $other->driver_id, 'assistants' => $group->assistants->pluck('id')->all(),
-        ])->assertStatus(422)->assertJsonPath('plan.ok', false);
+        // El conductor del otro grupo ya sale ese día en otro recorrido.
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('staff', $other->driver_id, ['old_id' => $group->driver_id])]])
+            ->assertStatus(422)
+            ->assertJsonPath('plan.ok', false);
 
-        $this->assertSame('2027-03-03', $programming->fresh()->date->toDateString());
+        $this->assertSame($group->driver_id, $programming->fresh()->driver_id);
+        $this->assertSame(Programming::SCHEDULED, $programming->fresh()->status);
     }
 
-    public function test_a_modification_can_move_a_programming_onto_a_holiday_on_purpose(): void
+    public function test_validating_a_modification_does_not_need_the_reasons(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, '2027-03-03');
-        Holiday::create(['date' => '2027-03-04', 'description' => 'Día local', 'status' => true]);
+        $night = $this->schedule('Noche', '20:00', '04:00');
 
-        // Al modificar se elige una fecha concreta a propósito: el feriado no la descarta, solo se avisa.
-        $body = [
-            'date' => '2027-03-04', 'schedule_id' => $group->schedule_id, 'vehicle_id' => $group->vehicle_id,
-            'driver_id' => $group->driver_id, 'assistants' => $group->assistants->pluck('id')->all(),
-        ];
-
-        $this->postJson("/admin/programmings/validate/{$programming->id}", $body)
-            ->assertJson(['ok' => true, 'count' => 1])
-            ->assertJsonPath('warnings.0', 'Se programan también 1 feriado: 04/03/2027 (Día local).');
-        $this->putJson("/admin/programmings/{$programming->id}", $body)->assertOk();
-        $this->assertSame('2027-03-04', $programming->fresh()->date->toDateString());
+        $this->validatePlan(['changes' => [['type' => 'schedule', 'new_id' => $night->id]]], "/{$programming->id}")->assertJson(['ok' => true]);
+        $this->assertSame($group->schedule_id, $programming->fresh()->schedule_id, 'Validar no guarda nada');
     }
 
-    public function test_a_modification_cannot_land_on_a_day_the_zone_already_has_in_that_shift(): void
+    public function test_validating_a_modification_reports_the_people_who_cannot_go(): void
     {
-        $first = $this->group();
-        $this->programming($first, '2027-03-03');
-        $second = $this->otherGroup(['zone_id' => $first->zone_id]);
-        $programming = $this->programming($second, '2027-03-04');
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $vacationer = $this->driver(['name' => 'Vacaciones']);
+        Vacation::create(['user_id' => $vacationer->id, 'start_date' => '2027-03-03', 'end_date' => '2027-03-03', 'days' => 1, 'status' => Vacation::APPROVED]);
 
-        // Al modificar un día no se puede omitir ese día: chocar con otra programación de la zona es un error.
-        $this->putJson("/admin/programmings/{$programming->id}", [
-            'date' => '2027-03-03', 'schedule_id' => $second->schedule_id, 'vehicle_id' => $second->vehicle_id,
-            'driver_id' => $second->driver_id, 'assistants' => $second->assistants->pluck('id')->all(),
-        ])->assertStatus(422)->assertJsonPath('plan.errors.0', "La zona «{$first->zone->name}» ya tiene una programación en ese turno (afecta 03/03/2027).");
+        $this->validatePlan(['changes' => [['type' => 'staff', 'old_id' => $group->driver_id, 'new_id' => $vacationer->id]]], "/{$programming->id}")
+            ->assertJsonPath('ok', false)
+            ->assertJsonPath('errors.0', "{$vacationer->full_name}: Tiene vacaciones aprobadas (afecta 03/03/2027).");
+    }
+
+    public function test_the_new_value_cannot_be_the_same_as_the_current_one(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [
+            $this->change('schedule', $group->schedule_id),
+            $this->change('vehicle', $group->vehicle_id),
+            $this->change('staff', $group->driver_id, ['old_id' => $group->driver_id]),
+        ]])->assertStatus(422)
+            ->assertJsonPath('plan.errors.0', 'Cambio 1: el nuevo turno es el mismo que el actual.')
+            ->assertJsonPath('plan.errors.1', 'Cambio 2: el nuevo vehículo es el mismo que el actual.')
+            ->assertJsonPath('plan.errors.2', 'Cambio 3: la persona nueva es la misma que la actual.');
+    }
+
+    public function test_the_list_of_changes_cannot_be_empty_or_repeat_a_target(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $night = $this->schedule('Noche', '20:00', '04:00');
+        $evening = $this->schedule('Tarde', '12:00', '20:00');
+
+        $this->putJson("/admin/programmings/{$programming->id}", [])->assertStatus(422)->assertJsonPath('plan.errors.0', 'Agregue al menos un cambio.');
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('schedule', $night->id), $this->change('schedule', $evening->id)]])
+            ->assertStatus(422)->assertJsonPath('plan.errors.0', 'Cambio 2: ya hay otro cambio igual en la lista (quite uno).');
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('unknown', 1)]])
+            ->assertStatus(422)->assertJsonPath('plan.errors.0', 'Cambio 1: tipo de cambio desconocido.');
+    }
+
+    public function test_only_people_of_the_programming_can_be_replaced(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $stranger = $this->assistant(['name' => 'Ajena']);
+        $replacement = $this->assistant(['name' => 'Nueva']);
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('staff', $replacement->id, ['old_id' => $stranger->id])]])
+            ->assertStatus(422)->assertJsonPath('plan.errors.0', 'Cambio 1: la persona que se reemplaza no está en esta programación.');
+    }
+
+    public function test_the_new_shift_cannot_be_one_the_zone_already_has_that_day(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $afternoon = $this->schedule('Tarde', '12:00', '20:00');
+        // La misma zona ya sale ese día en el turno de la tarde (con otro grupo, vehículo y personal).
+        $second = $this->otherGroup(['zone_id' => $group->zone_id, 'schedule_id' => $afternoon->id]);
+        $this->programming($second, '2027-03-03');
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('schedule', $afternoon->id)]])
+            ->assertStatus(422)
+            ->assertJsonPath('plan.errors.0', "La zona «{$group->zone->name}» ya tiene una programación en ese turno (afecta 03/03/2027).");
+    }
+
+    public function test_the_new_vehicle_must_have_room_for_the_crew(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $small = $this->vehicle(1);
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('vehicle', $small->id)]])
+            ->assertStatus(422)
+            ->assertJsonPath('plan.ok', false);
+        $this->assertSame($group->vehicle_id, $programming->fresh()->vehicle_id);
+    }
+
+    public function test_a_rescheduled_programming_can_be_changed_again_and_finished(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2026-03-02'); // un día ya pasado: se puede finalizar
+        $night = $this->schedule('Noche', '20:00', '04:00');
+        $vehicle = $this->vehicle(3);
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('schedule', $night->id)]])->assertOk();
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('vehicle', $vehicle->id)]])->assertOk();
+
+        $this->assertSame(Programming::RESCHEDULED, $programming->fresh()->status);
+        $this->assertSame(2, $programming->changes()->where('action', ProgrammingChange::UPDATED)->count());
+
+        $this->attend($programming->fresh());
+
+        $this->postJson("/admin/programmings/{$programming->id}/finish")->assertOk();
+        $this->assertSame(Programming::FINISHED, $programming->fresh()->status);
+    }
+
+    public function test_the_list_shows_the_rescheduled_state(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-03');
+        $this->programming($group, '2027-03-05');
+        $night = $this->schedule('Noche', '20:00', '04:00');
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('schedule', $night->id)]])->assertOk();
+
+        $rows = collect($this->rows('/admin/programmings?from=2027-03-01&to=2027-03-31'))->keyBy('date_iso');
+        $this->assertStringContainsString('Reprogramado', $rows['2027-03-03']['status']);
+        $this->assertStringContainsString('state-rescheduled', $rows['2027-03-03']['status']);
+        $this->assertStringContainsString('Programado', $rows['2027-03-05']['status']);
+        $this->assertStringContainsString('btnEditar', $rows['2027-03-03']['actions'], 'Reprogramada: se puede volver a modificar');
     }
 
     public function test_a_finished_programming_cannot_be_edited_or_modified(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, '2027-03-03', ['status' => Programming::FINISHED]);
+        $night = $this->schedule('Noche', '20:00', '04:00');
 
         $this->get("/admin/programmings/{$programming->id}/edit")->assertStatus(409);
-        $this->putJson("/admin/programmings/{$programming->id}", [
-            'date' => '2027-03-03', 'schedule_id' => $group->schedule_id, 'vehicle_id' => $group->vehicle_id, 'driver_id' => $group->driver_id,
-        ])->assertStatus(409)->assertJson(['message' => 'Una programación finalizada ya no se puede modificar.']);
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$this->change('schedule', $night->id)]])
+            ->assertStatus(409)->assertJson(['message' => 'Una programación finalizada ya no se puede modificar.']);
     }
 
     // ---- Eliminar ----------------------------------------------------------------------------------------------------
@@ -775,26 +919,46 @@ class ProgrammingTest extends ProgrammingTestCase
 
     // ---- Detalle e historial -------------------------------------------------------------------------------------
 
-    public function test_the_detail_shows_the_data_and_the_history_of_changes(): void
+    public function test_the_detail_shows_the_crew_and_an_empty_history_when_nothing_changed(): void
     {
         $group = $this->group();
         $this->postJson('/admin/programmings', $this->planFor($group, ['end_date' => '2027-03-01', 'notes' => 'Con lluvia']))->assertOk();
         $programming = Programming::first();
-        $replacement = $this->driver(['name' => 'Suplente']);
-
-        $this->putJson("/admin/programmings/{$programming->id}", [
-            'date' => '2027-03-01', 'schedule_id' => $group->schedule_id, 'vehicle_id' => $group->vehicle_id,
-            'driver_id' => $replacement->id, 'assistants' => $group->assistants->pluck('id')->all(), 'notes' => 'Con lluvia',
-        ])->assertOk();
 
         $this->get("/admin/programmings/{$programming->id}")
             ->assertOk()
             ->assertSee('Programado')
             ->assertSee($group->name)
             ->assertSee($group->zone->name)
-            ->assertSee($replacement->full_name)
             ->assertSee('Con lluvia')
+            ->assertSee('Personal asignado')
+            ->assertSee('Conductor')
+            ->assertSee($group->driver->full_name)
+            ->assertSee($group->assistants->first()->full_name)
             ->assertSee('Historial de cambios')
-            ->assertSeeInOrder(['Programación modificada', 'Conductor:', $group->driver->full_name, $replacement->full_name, 'Programación creada']);
+            ->assertSee('Esta programación no se ha reprogramado')
+            ->assertSee('Programación creada (individual)');
+    }
+
+    public function test_the_detail_lists_each_change_with_its_old_and_new_value_and_reason(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, '2027-03-01');
+        $programming->logChange(ProgrammingChange::CREATED);
+        $night = $this->schedule('Noche', '20:00', '04:00');
+        $vehicle = $this->vehicle(3);
+        $reason = ChangeReason::create(['name' => 'Imprevistos', 'status' => true]);
+
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [
+            $this->change('schedule', $night->id, ['description' => 'Habrá obras por la mañana']),
+            $this->change('vehicle', $vehicle->id, ['reason_id' => $reason->id, 'description' => '']),
+        ]])->assertOk();
+
+        $this->get("/admin/programmings/{$programming->id}")
+            ->assertOk()
+            ->assertSee('Reprogramado')
+            ->assertSeeInOrder(['Historial de cambios', 'Turno', 'Mañana (04:00 - 12:00)', 'Noche (20:00 - 04:00)', 'Habrá obras por la mañana'])
+            ->assertSeeInOrder(['Vehículo', "{$group->vehicle->name} ({$group->vehicle->plate})", "{$vehicle->name} ({$vehicle->plate})", 'Imprevistos'])
+            ->assertDontSee('Esta programación no se ha reprogramado');
     }
 }

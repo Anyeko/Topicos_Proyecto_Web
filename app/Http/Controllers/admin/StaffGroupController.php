@@ -4,6 +4,8 @@ namespace App\Http\Controllers\admin;
 
 use App\Http\Controllers\admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
+use App\Models\Programming;
+use App\Models\ProgrammingChange;
 use App\Models\Schedule;
 use App\Models\StaffGroup;
 use App\Models\User;
@@ -61,10 +63,53 @@ class StaffGroupController extends Controller
                 ->orderColumn('driver', fn (Builder $query, string $dir) => $query->orderBy(
                     User::select('lastname')->whereColumn('users.id', 'staffgroups.driver_id'), $dir));
 
-            return $this->withActionColumns($table, 'admin.staffgroups', ['schedule', 'vehicle', 'driver', 'assistants', 'days', 'status'])->make(true);
+            return $this->withActionColumns(
+                $table,
+                'admin.staffgroups',
+                ['schedule', 'vehicle', 'driver', 'assistants', 'days', 'status'],
+                fn (StaffGroup $group) => '<button type="button" class="btn-icon btn-icon-detail btnDetalle" data-id="' . $group->id . '" title="Ver detalle e historial de cambios">'
+                    . '<i class="bi bi-clock-history"></i></button>',
+            )->make(true);
         }
 
         return view('admin.staffgroups.index');
+    }
+
+    /**
+     * Detalle del grupo: sus datos y el historial de cambios de sus programaciones (cada cambio de turno, vehículo o personal
+     * con su motivo, y cuántas se generaron de forma individual y masiva).
+     */
+    public function show(StaffGroup $staffgroup)
+    {
+        $staffgroup->load(['schedule', 'zone', 'vehicle', 'driver', 'assistants']);
+
+        $programmings = fn () => Programming::query()->where('staffgroup_id', $staffgroup->id);
+        $generated = fn (string $origin) => ProgrammingChange::query()->where('action', ProgrammingChange::CREATED)->where('origin', $origin)
+            ->whereHas('programming', fn (Builder $q) => $q->where('staffgroup_id', $staffgroup->id))->count();
+
+        $changes = ProgrammingChange::query()->with(['user', 'programming'])->where('action', ProgrammingChange::UPDATED)
+            ->whereHas('programming', fn (Builder $q) => $q->where('staffgroup_id', $staffgroup->id))
+            ->latest('id')->limit(100)->get();
+
+        return view('admin.staffgroups.show', [
+            'group' => $staffgroup,
+            'stats' => [
+                'total' => $programmings()->count(),
+                'scheduled' => $programmings()->where('status', Programming::SCHEDULED)->count(),
+                'rescheduled' => $programmings()->where('status', Programming::RESCHEDULED)->count(),
+                'finished' => $programmings()->where('status', Programming::FINISHED)->count(),
+                'individual' => $generated(ProgrammingChange::INDIVIDUAL),
+                'mass' => $generated(ProgrammingChange::MASS),
+            ],
+            // Un cambio por fila (una modificación puede traer varios), del más reciente al más antiguo.
+            'history' => $changes->flatMap(fn (ProgrammingChange $change) => collect($change->changes ?? [])->map(fn (array $item) => [
+                'at' => $change->created_at,
+                'user' => $change->user?->name,
+                'date' => $change->programming->date,
+                'origin' => $change->origin_label,
+                'item' => $item,
+            ]))->values(),
+        ]);
     }
 
     /**
