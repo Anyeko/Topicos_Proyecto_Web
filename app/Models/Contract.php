@@ -102,7 +102,8 @@ class Contract extends Model
 
     /**
      * Conflictos que dependen SOLO de la fecha de inicio (y del tipo): ninguna fecha de fin los arregla, por eso
-     * son lo primero que el usuario debe corregir. Solo cuentan los demás contratos activos de la persona:
+     * son lo primero que el usuario debe corregir. Se aplican aunque el contrato que se registra quede inactivo, y se
+     * comparan con los demás contratos activos de la persona (los inactivos son historial y no cuentan):
      *  - el inicio no puede caer dentro de otro contrato (no hay dos contratos activos a la vez);
      *  - un permanente o nombrado no tiene fin, así que tampoco puede haber otro contrato que empiece después;
      *  - entre dos temporales deben pasar al menos {@see self::TEMPORARY_REST_MONTHS} meses.
@@ -112,7 +113,7 @@ class Contract extends Model
         foreach (static::activeOf($userId, $ignoreId) as $other) {
             if ($start->gte($other->start_date) && (! $other->end_date || $start->lte($other->end_date))) {
                 return 'La fecha de inicio cae dentro de un contrato ' . mb_strtolower($other->type_label)
-                    . ' activo de la persona (' . $other->period_label . '). No puede tener dos contratos activos al mismo tiempo.';
+                    . ' activo de la persona (' . $other->period_label . '). Los contratos de una persona no pueden cruzarse.';
             }
 
             if ($type !== self::TEMPORARY) {

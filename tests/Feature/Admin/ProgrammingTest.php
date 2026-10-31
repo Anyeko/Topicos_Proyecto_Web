@@ -541,6 +541,12 @@ class ProgrammingTest extends ProgrammingTestCase
         return array_merge(['type' => $type, 'new_id' => $newId, 'reason_id' => '', 'description' => 'Por una razón'], $overrides);
     }
 
+    /** Los cambios guardados de una programación (uno por registro del historial), del más antiguo al más reciente. */
+    private function items(Programming $programming): \Illuminate\Support\Collection
+    {
+        return $programming->changes()->reorder('id')->get()->flatMap(fn (ProgrammingChange $event) => $event->changes ?? []);
+    }
+
     public function test_the_modify_form_offers_the_three_kinds_of_change(): void
     {
         $group = $this->group();
@@ -585,13 +591,16 @@ class ProgrammingTest extends ProgrammingTestCase
         $event = $programming->changes()->first();
         $this->assertSame(ProgrammingChange::UPDATED, $event->action);
         $this->assertSame(ProgrammingChange::INDIVIDUAL, $event->origin);
+        $this->assertSame('schedule', $event->type, 'El tipo queda aparte para poder filtrar la lista de cambios');
+        $this->assertNull($event->change_batch_id);
         $this->assertSame([[
             'type' => 'schedule', 'label' => 'Turno', 'from' => 'Mañana (04:00 - 12:00)', 'to' => 'Noche (20:00 - 04:00)',
+            'from_id' => $group->schedule_id, 'to_id' => $night->id,
             'reason_id' => $reason->id, 'reason' => 'Obras o cierre de vías', 'description' => 'Habrá obras por la mañana',
         ]], $event->changes);
     }
 
-    public function test_several_changes_are_registered_together_in_one_movement(): void
+    public function test_several_changes_are_registered_together_one_record_each(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, '2027-03-03');
@@ -614,8 +623,9 @@ class ProgrammingTest extends ProgrammingTestCase
         $this->assertSame($newDriver->id, $programming->driver_id);
         $this->assertSame([$newAssistant->id], $programming->assistants->pluck('id')->all());
 
-        $this->assertSame(1, $programming->changes()->count(), 'Todos los cambios son un solo movimiento');
-        $items = collect($programming->changes()->first()->changes);
+        $this->assertSame(4, $programming->changes()->count(), 'Cada cambio es un registro propio del historial');
+        $this->assertSame(['schedule', 'vehicle', 'driver', 'assistant'], $programming->changes()->reorder('id')->pluck('type')->all());
+        $items = $this->items($programming);
         $this->assertSame(['schedule', 'vehicle', 'driver', 'assistant'], $items->pluck('type')->all());
         $this->assertSame(['Turno', 'Vehículo', 'Conductor', 'Ayudante'], $items->pluck('label')->all());
         $this->assertSame([$group->driver->full_name, $newDriver->full_name], [$items[2]['from'], $items[2]['to']]);
@@ -664,7 +674,7 @@ class ProgrammingTest extends ProgrammingTestCase
             $this->change('vehicle', $vehicle->id, ['description' => 'Solo un texto']),
         ]])->assertOk();
 
-        $items = collect($programming->changes()->first()->changes);
+        $items = $this->items($programming);
         $this->assertSame(['Imprevistos', null], $items->pluck('reason')->all());
         $this->assertSame([null, 'Solo un texto'], $items->pluck('description')->all());
     }
@@ -853,16 +863,6 @@ class ProgrammingTest extends ProgrammingTestCase
     }
 
     // ---- Finalizar ---------------------------------------------------------------------------------------------------
-
-    private function attend(Programming $programming, ?User $user = null): void
-    {
-        foreach ($user ? [$user] : $programming->load('driver', 'assistants')->crew() as $person) {
-            Attendance::create([
-                'user_id' => $person->id, 'marked_at' => $programming->date->copy()->setTime(5, 0),
-                'type' => Attendance::IN, 'status' => Attendance::PRESENT,
-            ]);
-        }
-    }
 
     public function test_a_programming_is_finished_when_everyone_attended_that_day(): void
     {

@@ -179,8 +179,9 @@ class ContractController extends Controller
         }
 
         $userId = $contract?->user_id ?? ((int) $request->input('user_id') ?: null);
-        // Un contrato desactivado queda como historial y no compite con los demás; sin persona elegida no hay con qué cruzar.
-        $compete = $userId && $request->boolean('is_active', true);
+        // Las reglas valen igual aunque el contrato se guarde como inactivo (si no, bastaría con desmarcarlo para registrar
+        // cualquier fecha). Se comparan con los demás contratos ACTIVOS de la persona; sin persona elegida no hay con qué cruzar.
+        $compete = (bool) $userId;
         $start = Carbon::parse($request->input('start_date'))->startOfDay();
 
         if ($compete && ($conflict = Contract::startConflictFor($userId, $type, $start, $contract?->id))) {

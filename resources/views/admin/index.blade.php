@@ -11,6 +11,9 @@
     $firstName = \Illuminate\Support\Str::of(auth()->user()->name)->before(' ');
 
     $sections = [
+        'Monitoreo' => [
+            ['icon' => 'bi-speedometer2', 'name' => 'Dashboard', 'desc' => 'Qué zonas pueden iniciar hoy', 'route' => 'admin.dashboard'],
+        ],
         'Flota' => [
             ['icon' => 'bi-truck', 'name' => 'Vehículos', 'desc' => 'Unidades, capacidades y fotos', 'route' => 'admin.vehicles.index'],
             ['icon' => 'bi-diagram-3', 'name' => 'Tipos de vehículo', 'desc' => 'Clasificación de la flota', 'route' => 'admin.vehicletypes.index'],
@@ -31,7 +34,10 @@
             ['icon' => 'bi-flag', 'name' => 'Feriados', 'desc' => 'Días sin recorrido', 'route' => 'admin.holidays.index'],
             ['icon' => 'bi-people', 'name' => 'Grupos de personal', 'desc' => 'Plantillas de cuadrilla', 'route' => 'admin.staffgroups.index'],
             ['icon' => 'bi-calendar-check', 'name' => 'Programación', 'desc' => 'Recorridos por día y zona', 'route' => 'admin.programmings.index'],
+        ],
+        'Gestión de cambios' => [
             ['icon' => 'bi-chat-left-text', 'name' => 'Motivos de cambio', 'desc' => 'Por qué se reprograma', 'route' => 'admin.changereasons.index'],
+            ['icon' => 'bi-arrow-left-right', 'name' => 'Cambios', 'desc' => 'Historial y cambios masivos', 'route' => 'admin.changes.index'],
         ],
     ];
 @endphp

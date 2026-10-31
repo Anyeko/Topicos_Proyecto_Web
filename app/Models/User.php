@@ -115,6 +115,24 @@ class User extends Authenticatable
         return $query->where('status', true);
     }
 
+    /** Personal con asistencia (presente) registrada ese día: el que ya está trabajando. */
+    public function scopeAttendedOn(Builder $query, CarbonInterface|string $date): Builder
+    {
+        $date = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+
+        return $query->whereHas('attendances', fn (Builder $q) => $q->present()->whereDate('marked_at', $date));
+    }
+
+    /** Personal que se puede asignar ese día: con contrato activo que cubra la fecha y sin vacaciones aprobadas. */
+    public function scopeAvailableOn(Builder $query, CarbonInterface|string $date): Builder
+    {
+        $date = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+
+        return $query
+            ->whereHas('contracts', fn (Builder $q) => $q->activeOn($date))
+            ->whereDoesntHave('vacations', fn (Builder $q) => $q->approved()->whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date));
+    }
+
     /** Busca por DNI, nombres o apellidos; cada palabra escrita debe aparecer en alguno de los tres. */
     public function scopeSearch(Builder $query, string $term): Builder
     {

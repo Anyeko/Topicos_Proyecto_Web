@@ -279,12 +279,79 @@ class ContractTest extends AdminTestCase
         ]))->assertOk();
     }
 
-    public function test_a_contract_can_be_saved_as_inactive_even_if_it_would_overlap(): void
+    public function test_the_rules_apply_even_if_the_contract_is_saved_as_inactive(): void
     {
         $person = $this->makePerson();
-        $this->postJson('/admin/contracts', $this->contractData(['user_id' => $person->id]))->assertOk();
+        $this->temporary($person->id, '2026-10-01', '2026-10-31');   // activo
+        $inactive = fn (array $data) => $this->postJson('/admin/contracts', $this->contractData(array_merge(['user_id' => $person->id, 'is_active' => 0], $data)));
 
-        $this->postJson('/admin/contracts', $this->contractData(['user_id' => $person->id, 'is_active' => 0]))->assertOk();
+        // Se cruza con el contrato activo.
+        $response = $inactive(['type' => Contract::TEMPORARY, 'start_date' => '2026-10-15', 'end_date' => '2026-11-15'])->assertJsonValidationErrors('start_date');
+        $this->assertStringContainsString('Los contratos de una persona no pueden cruzarse.', $response->json('errors.start_date.0'));
+
+        // Un permanente que empieza dentro del contrato activo.
+        $inactive(['type' => Contract::PERMANENT, 'start_date' => '2026-10-15'])->assertJsonValidationErrors('start_date');
+
+        // Entre dos temporales deben pasar 2 meses.
+        $inactive(['type' => Contract::TEMPORARY, 'start_date' => '2026-12-01', 'end_date' => '2026-12-31'])->assertJsonValidationErrors('start_date');
+
+        // La duración máxima del temporal y la fecha de fin también.
+        $inactive(['type' => Contract::TEMPORARY, 'start_date' => '2027-03-01', 'end_date' => '2027-06-30'])->assertJsonValidationErrors('end_date');
+        $inactive(['type' => Contract::TEMPORARY, 'start_date' => '2027-03-10', 'end_date' => '2027-03-01'])->assertJsonValidationErrors('end_date');
+
+        $this->assertDatabaseCount('contracts', 1);
+
+        // Con fechas válidas sí se puede guardar como inactivo.
+        $inactive(['type' => Contract::TEMPORARY, 'start_date' => '2027-01-31', 'end_date' => '2027-02-28'])->assertOk();
+        $this->assertDatabaseCount('contracts', 2);
+        $this->assertFalse(Contract::latest('id')->first()->is_active);
+    }
+
+    public function test_the_end_date_of_an_inactive_contract_cannot_cross_a_later_active_one(): void
+    {
+        $person = $this->makePerson();
+        $this->temporary($person->id, '2027-03-01', '2027-03-31');
+
+        $this->postJson('/admin/contracts', $this->contractData([
+            'user_id' => $person->id, 'type' => Contract::TEMPORARY, 'start_date' => '2027-01-01', 'end_date' => '2027-01-20', 'is_active' => 0,
+        ]))->assertJsonValidationErrors('end_date');
+    }
+
+    public function test_the_live_check_validates_an_inactive_contract_too(): void
+    {
+        $person = $this->makePerson();
+        $this->temporary($person->id, '2026-10-01', '2026-10-31');
+
+        $this->postJson('/admin/contracts/check', [
+            'user_id' => $person->id, 'type' => 'temporal', 'start_date' => '2026-10-15', 'end_date' => '2026-11-15', 'is_active' => 0,
+        ])->assertJsonValidationErrors('start_date');
+
+        $this->postJson('/admin/contracts/check', [
+            'user_id' => $person->id, 'type' => 'temporal', 'start_date' => '2027-01-31', 'end_date' => '2027-02-28', 'is_active' => 0,
+        ])->assertOk();
+    }
+
+    public function test_an_existing_contract_cannot_be_edited_into_a_conflict_even_as_inactive(): void
+    {
+        $person = $this->makePerson();
+        $this->temporary($person->id, '2026-10-01', '2026-10-31');                     // activo
+        $other = $this->temporary($person->id, '2027-06-01', '2027-06-30', active: false);
+
+        $this->putJson("/admin/contracts/{$other->id}", [
+            'type' => Contract::TEMPORARY, 'start_date' => '2026-10-15', 'end_date' => '2026-11-15', 'salary' => 1200, 'is_active' => 0,
+        ])->assertJsonValidationErrors('start_date');
+
+        $this->assertSame('2027-06-01', $other->fresh()->start_date->toDateString());
+    }
+
+    public function test_inactive_contracts_are_only_history_so_a_new_inactive_one_may_overlap_them(): void
+    {
+        $person = $this->makePerson();
+        $this->temporary($person->id, '2026-10-01', '2026-10-31', active: false);
+
+        $this->postJson('/admin/contracts', $this->contractData([
+            'user_id' => $person->id, 'type' => Contract::TEMPORARY, 'start_date' => '2026-10-15', 'end_date' => '2026-11-15', 'is_active' => 0,
+        ]))->assertOk();
     }
 
     public function test_a_contract_can_be_edited_without_conflicting_with_itself(): void

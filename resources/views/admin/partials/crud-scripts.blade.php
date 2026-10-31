@@ -3,7 +3,8 @@
     $(function () {
         const drawerEl = document.getElementById('formDrawer');
         const drawer = bootstrap.Offcanvas.getOrCreateInstance(drawerEl);
-        const editUrl = @json(route($routeName . '.edit', '__ID__'));
+        // Los módulos que no se editan (p. ej. la lista de cambios) no tienen ruta «edit».
+        const editUrl = @json(\Illuminate\Support\Facades\Route::has($routeName . '.edit') ? route($routeName . '.edit', '__ID__') : null);
 
         // Las columnas van alineadas a la izquierda; la de acciones, a la derecha.
         function columnClass(data) {
@@ -122,7 +123,7 @@
         window.crudDrawer = drawer;
 
         $('#btnNuevo').on('click', function () {
-            openForm(@json(route($routeName . '.create')), @json($titleNew), 'Complete los datos y guarde para registrarlo.');
+            openForm(@json(route($routeName . '.create')), @json($titleNew), @json($subtitleNew ?? 'Complete los datos y guarde para registrarlo.'));
         });
 
         $(document).on('click', '.btnEditar', function () {

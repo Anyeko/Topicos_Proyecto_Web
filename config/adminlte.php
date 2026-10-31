@@ -777,6 +777,8 @@ return [
         ],
 
         // Sidebar items: secciones con encabezado, sin grupos desplegables.
+        ['header' => 'Monitoreo'],
+        ['text' => 'Dashboard', 'route' => 'admin.dashboard', 'icon' => 'bi bi-speedometer2'],
         ['header' => 'Flota'],
         ['text' => 'Colores', 'route' => 'admin.vehiclecolors.index', 'icon' => 'bi bi-palette2'],
         ['text' => 'Marcas', 'route' => 'admin.brands.index', 'icon' => 'bi bi-patch-check'],
@@ -795,7 +797,9 @@ return [
         ['text' => 'Feriados', 'route' => 'admin.holidays.index', 'icon' => 'bi bi-flag'],
         ['text' => 'Grupos de personal', 'route' => 'admin.staffgroups.index', 'icon' => 'bi bi-people'],
         ['text' => 'Programación', 'route' => 'admin.programmings.index', 'icon' => 'bi bi-calendar-check'],
-        ['text' => 'Motivos de cambio', 'route' => 'admin.changereasons.index', 'icon' => 'bi bi-chat-left-text'],
+        ['header' => 'Gestión de cambios'],
+        ['text' => 'Motivos', 'route' => 'admin.changereasons.index', 'icon' => 'bi bi-chat-left-text'],
+        ['text' => 'Cambios', 'route' => 'admin.changes.index', 'icon' => 'bi bi-arrow-left-right'],
     ],
 
     /*

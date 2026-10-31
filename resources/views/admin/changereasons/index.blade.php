@@ -6,7 +6,7 @@
 
 @section('content')
     @include('admin.partials.list-header', [
-        'eyebrow' => 'Programación',
+        'eyebrow' => 'Gestión de cambios',
         'title' => 'Motivos de cambio',
         'lead' => 'Las razones que se pueden elegir al reprogramar un día: cambios de turno, de vehículo o de personal.',
         'button' => 'Nuevo motivo',

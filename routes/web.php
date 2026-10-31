@@ -4,8 +4,10 @@ use App\Http\Controllers\admin\AdminController;
 use App\Http\Controllers\admin\BrandController;
 use App\Http\Controllers\admin\AttendanceController;
 use App\Http\Controllers\admin\BrandModelController;
+use App\Http\Controllers\admin\ChangeController;
 use App\Http\Controllers\admin\ChangeReasonController;
 use App\Http\Controllers\admin\ContractController;
+use App\Http\Controllers\admin\DashboardController;
 use App\Http\Controllers\admin\HolidayController;
 use App\Http\Controllers\admin\PersonnelController;
 use App\Http\Controllers\admin\ProgrammingController;
@@ -89,8 +91,23 @@ Route::middleware([
         Route::post('staffgroups/check/{staffgroup?}', [StaffGroupController::class, 'check'])->name('staffgroups.check');
         Route::resource('staffgroups', StaffGroupController::class); // «show» es el detalle del grupo con su historial de cambios
 
+        // Gestión de cambios: los motivos y la lista de cambios hechos a las programaciones (con el cambio masivo)
         Route::post('changereasons/check/{changereason?}', [ChangeReasonController::class, 'check'])->name('changereasons.check');
         Route::resource('changereasons', ChangeReasonController::class)->except('show');
+
+        Route::controller(ChangeController::class)->group(function () {
+            Route::post('changes/validate', 'validatePreview')->name('changes.validate');
+            Route::delete('changes/batch/{batch}', 'destroyBatch')->name('changes.batch.destroy');
+        });
+        Route::resource('changes', ChangeController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
+
+        // Dashboard: el monitoreo del día (quién asistió y qué zonas pueden iniciar su recorrido)
+        Route::controller(DashboardController::class)->group(function () {
+            Route::get('dashboard', 'index')->name('dashboard');
+            Route::get('dashboard/data', 'data')->name('dashboard.data'); // antes de {programming}: «data» no es una programación
+            Route::get('dashboard/{programming}', 'show')->name('dashboard.show');
+            Route::post('dashboard/{programming}/replace', 'replace')->name('dashboard.replace');
+        });
 
         Route::controller(ProgrammingController::class)->group(function () {
             Route::get('programmings/mass', 'massCreate')->name('programmings.mass');

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\UserType;
 use App\Models\Vehicle;
 use App\Models\Zone;
+use App\Support\ProgrammingChanger;
 use App\Support\ProgrammingPlanner;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -132,7 +133,7 @@ class ProgrammingController extends Controller
     public function validatePlan(Request $request, ?Programming $programming = null): JsonResponse
     {
         if ($programming) {
-            $modification = $this->modification($request, $programming, requireReasons: false);
+            $modification = (new ProgrammingChanger)->build($programming, $request->input('changes'), requireReasons: false);
 
             return response()->json($this->payload($modification['result']));
         }
@@ -172,24 +173,14 @@ class ProgrammingController extends Controller
             return $this->conflict('Una programación finalizada ya no se puede modificar.');
         }
 
-        $modification = $this->modification($request, $programming, requireReasons: true);
+        $changer = new ProgrammingChanger;
+        $modification = $changer->build($programming, $request->input('changes'), requireReasons: true);
 
         if ($modification['result']['errors'] !== []) {
             return $this->planFailed($modification['result']);
         }
 
-        $input = $modification['input'];
-
-        DB::transaction(function () use ($programming, $input, $modification) {
-            $programming->update([
-                'schedule_id' => $input['schedule_id'],
-                'vehicle_id' => $input['vehicle_id'],
-                'driver_id' => $input['driver_id'],
-                'status' => Programming::RESCHEDULED,
-            ]);
-            $programming->syncAssistants($input['assistants']);
-            $programming->logChange(ProgrammingChange::UPDATED, $modification['items']);
-        });
+        DB::transaction(fn () => $changer->apply($programming, $modification));
 
         $count = count($modification['items']);
 
@@ -390,16 +381,10 @@ class ProgrammingController extends Controller
         $errors = $this->basicErrors($request, $input, $group);
 
         if ($errors !== []) {
-            return [$input, $group, $this->failure($errors)];
+            return [$input, $group, ProgrammingPlanner::failure($errors)];
         }
 
         return [$input, $group, (new ProgrammingPlanner)->evaluate($input)];
-    }
-
-    /** Un resultado con solo errores (nada que programar). */
-    private function failure(array $errors): array
-    {
-        return ['dates' => [], 'skipped' => [], 'errors' => array_values($errors), 'suggestions' => [], 'warnings' => [], 'duplicates' => 0, 'people' => []];
     }
 
     /**
@@ -448,145 +433,6 @@ class ProgrammingController extends Controller
         });
 
         return collect($validator->errors()->all())->unique()->values()->all();
-    }
-
-    /**
-     * Arma cómo quedaría una programación con los cambios pedidos y la evalúa (el mismo planificador de siempre, ignorando la
-     * propia fila). Cada cambio es {type: schedule|vehicle|staff, new_id, old_id (la persona que se reemplaza), reason_id,
-     * description}; al guardar (requireReasons) cada uno debe traer su motivo, ya sea uno predefinido o un texto.
-     *
-     * @return array{input: array<string, mixed>, items: array<int, array<string, mixed>>, result: array<string, mixed>}
-     */
-    private function modification(Request $request, Programming $programming, bool $requireReasons): array
-    {
-        $programming->loadMissing(['schedule', 'vehicle', 'driver', 'assistants']);
-        $changes = $request->input('changes');
-
-        if (! is_array($changes) || $changes === []) {
-            return ['input' => [], 'items' => [], 'result' => $this->failure(['Agregue al menos un cambio.'])];
-        }
-
-        $scheduleId = $programming->schedule_id;
-        $vehicleId = $programming->vehicle_id;
-        $driverId = (int) $programming->driver_id;
-        $assistantIds = $programming->assistants->pluck('id')->map(fn ($id) => (int) $id)->all();
-
-        $items = [];
-        $errors = [];
-        $seen = [];
-
-        foreach (array_values($changes) as $position => $change) {
-            $n = $position + 1;
-            $change = is_array($change) ? $change : [];
-            $type = $change['type'] ?? null;
-            $newId = (int) ($change['new_id'] ?? 0);
-            $reasonId = (int) ($change['reason_id'] ?? 0) ?: null;
-            $description = trim((string) ($change['description'] ?? ''));
-            $reason = $reasonId ? ChangeReason::find($reasonId) : null;
-            $key = $type === 'staff' ? 'staff:' . (int) ($change['old_id'] ?? 0) : $type;
-
-            if (isset($seen[$key])) {
-                $errors[] = "Cambio {$n}: ya hay otro cambio igual en la lista (quite uno).";
-
-                continue;
-            }
-            $seen[$key] = true;
-
-            if ($reasonId && ! $reason) {
-                $errors[] = "Cambio {$n}: el motivo elegido no existe.";
-            } elseif ($requireReasons && ! $reason && $description === '') {
-                $errors[] = "Cambio {$n}: indique el motivo del cambio (elija uno predefinido o escríbalo).";
-            }
-
-            if (mb_strlen($description) > 500) {
-                $errors[] = "Cambio {$n}: el motivo no puede pasar de 500 caracteres.";
-            }
-
-            $item = fn (string $kind, string $from, string $to) => [
-                'type' => $kind,
-                'label' => ProgrammingChange::TYPES[$kind],
-                'from' => $from,
-                'to' => $to,
-                'reason_id' => $reason?->id,
-                'reason' => $reason?->name,
-                'description' => $description === '' ? null : $description,
-            ];
-
-            switch ($type) {
-                case 'schedule':
-                    $new = Schedule::find($newId);
-
-                    if (! $new) {
-                        $errors[] = "Cambio {$n}: elija el nuevo turno.";
-                    } elseif ($new->id === $programming->schedule_id) {
-                        $errors[] = "Cambio {$n}: el nuevo turno es el mismo que el actual.";
-                    } else {
-                        $items[] = $item(ProgrammingChange::TYPE_SCHEDULE, $programming->schedule->label, $new->label);
-                        $scheduleId = $new->id;
-                    }
-                    break;
-
-                case 'vehicle':
-                    $new = Vehicle::find($newId);
-
-                    if (! $new) {
-                        $errors[] = "Cambio {$n}: elija el nuevo vehículo.";
-                    } elseif ($new->id === $programming->vehicle_id) {
-                        $errors[] = "Cambio {$n}: el nuevo vehículo es el mismo que el actual.";
-                    } else {
-                        $items[] = $item(ProgrammingChange::TYPE_VEHICLE, "{$programming->vehicle->name} ({$programming->vehicle->plate})", "{$new->name} ({$new->plate})");
-                        $vehicleId = $new->id;
-                    }
-                    break;
-
-                case 'staff':
-                    $oldId = (int) ($change['old_id'] ?? 0);
-                    $old = $programming->crew()->firstWhere('id', $oldId);
-                    $new = User::find($newId);
-
-                    if (! $old) {
-                        $errors[] = "Cambio {$n}: la persona que se reemplaza no está en esta programación.";
-                    } elseif (! $new) {
-                        $errors[] = "Cambio {$n}: elija a la persona nueva.";
-                    } elseif ($new->id === $old->id) {
-                        $errors[] = "Cambio {$n}: la persona nueva es la misma que la actual.";
-                    } elseif ($oldId === (int) $programming->driver_id) {
-                        $items[] = $item(ProgrammingChange::TYPE_DRIVER, $old->full_name, $new->full_name);
-                        $driverId = $new->id;
-                    } else {
-                        $items[] = $item(ProgrammingChange::TYPE_ASSISTANT, $old->full_name, $new->full_name);
-                        $assistantIds[array_search($oldId, $assistantIds, true)] = $new->id;
-                    }
-                    break;
-
-                default:
-                    $errors[] = "Cambio {$n}: tipo de cambio desconocido.";
-            }
-        }
-
-        if ($errors !== []) {
-            return ['input' => [], 'items' => [], 'result' => $this->failure($errors)];
-        }
-
-        // El día no cambia: solo el turno, el vehículo o el personal.
-        $date = $programming->date->toDateString();
-        $input = [
-            'start_date' => $date,
-            'end_date' => $date,
-            'days' => [$programming->date->dayOfWeekIso],
-            'zone_id' => $programming->zone_id,
-            'schedule_id' => $scheduleId,
-            'vehicle_id' => $vehicleId,
-            'driver_id' => $driverId,
-            'assistants' => $assistantIds,
-            'include_holidays' => true,
-        ];
-
-        return [
-            'input' => $input,
-            'items' => $items,
-            'result' => (new ProgrammingPlanner)->evaluate($input, $programming->id, skipTakenZoneDays: false),
-        ];
     }
 
     /** @param  array<string, mixed>  $input @param  array<int, string>  $dates */

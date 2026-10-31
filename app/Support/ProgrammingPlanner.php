@@ -244,6 +244,17 @@ class ProgrammingPlanner
         return $count;
     }
 
+    /**
+     * Un resultado con solo errores (no hay nada que programar o cambiar).
+     *
+     * @param  array<int, string>  $errors
+     * @return array{dates: array<int, string>, skipped: array<string, string>, errors: array<int, string>, suggestions: array<int, string>, warnings: array<int, string>, duplicates: int, people: array<int, array<int, string>>}
+     */
+    public static function failure(array $errors): array
+    {
+        return ['dates' => [], 'skipped' => [], 'errors' => array_values($errors), 'suggestions' => [], 'warnings' => [], 'duplicates' => 0, 'people' => []];
+    }
+
     /** @param  array<int, int>  $days */
     private static function noDatesMessage(string $start, string $end, array $days, array $skipped): string
     {

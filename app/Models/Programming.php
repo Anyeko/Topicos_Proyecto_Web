@@ -105,12 +105,15 @@ class Programming extends Model
     }
 
     /** Anota un movimiento en el historial de cambios (lo hace la persona que tiene la sesión abierta). */
-    public function logChange(string $action, array $changes = [], string $origin = ProgrammingChange::INDIVIDUAL): ProgrammingChange
+    public function logChange(string $action, array $changes = [], string $origin = ProgrammingChange::INDIVIDUAL, ?int $batchId = null): ProgrammingChange
     {
         return $this->changes()->create([
             'user_id' => auth()->id(),
             'action' => $action,
             'origin' => $origin,
+            // El tipo del cambio (turno, vehículo...) va aparte para poder filtrar la lista de cambios.
+            'type' => count($changes) === 1 ? ($changes[0]['type'] ?? null) : null,
+            'change_batch_id' => $batchId,
             'changes' => $changes === [] ? null : $changes,
         ]);
     }

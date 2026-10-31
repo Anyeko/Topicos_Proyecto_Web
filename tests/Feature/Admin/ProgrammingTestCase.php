@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Attendance;
 use App\Models\Contract;
 use App\Models\District;
 use App\Models\Programming;
@@ -131,6 +132,17 @@ abstract class ProgrammingTestCase extends AdminTestCase
         $programming->syncAssistants($group->assistants->pluck('id')->all());
 
         return $programming;
+    }
+
+    /** Marca asistencia (presente) el día de la programación: de la persona indicada o de todo su personal. */
+    protected function attend(Programming $programming, ?User $user = null, string $time = '05:00'): void
+    {
+        foreach ($user ? [$user] : $programming->load('driver', 'assistants')->crew() as $person) {
+            Attendance::create([
+                'user_id' => $person->id, 'marked_at' => $programming->date->copy()->setTimeFromTimeString($time),
+                'type' => Attendance::IN, 'status' => Attendance::PRESENT,
+            ]);
+        }
     }
 
     /** Pide al servidor (como lo hace el listado de la pantalla) y devuelve las filas. */
