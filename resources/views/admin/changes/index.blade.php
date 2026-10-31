@@ -72,7 +72,7 @@
             ['data' => 'by', 'name' => 'by', 'orderable' => false, 'searchable' => false],
             '~actions',
         ],
-        'order' => [[0, 'desc']],
+        'order' => [[2, 'desc'], [0, 'desc']], // por fecha del cambio y, si coinciden, por número
         'ajaxData' => 'function (d) {
             d.from = $("#filterFrom").val();
             d.to = $("#filterTo").val();

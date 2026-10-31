@@ -63,7 +63,9 @@ class Programming extends Model
 
     public function changes(): HasMany
     {
-        return $this->hasMany(ProgrammingChange::class)->latest('id');
+        // Del más reciente al más antiguo: por fecha y, si coinciden, por número (los cambios que salieron de separar un movimiento
+        // antiguo conservan su fecha pero tienen números nuevos).
+        return $this->hasMany(ProgrammingChange::class)->latest('created_at')->latest('id');
     }
 
     /** Las que todavía no se hicieron: programadas o reprogramadas. */

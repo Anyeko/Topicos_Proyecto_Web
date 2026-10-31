@@ -89,7 +89,7 @@ class StaffGroupController extends Controller
 
         $changes = ProgrammingChange::query()->with(['user', 'programming'])->where('action', ProgrammingChange::UPDATED)
             ->whereHas('programming', fn (Builder $q) => $q->where('staffgroup_id', $staffgroup->id))
-            ->latest('id')->limit(100)->get();
+            ->latest('created_at')->latest('id')->limit(100)->get();
 
         return view('admin.staffgroups.show', [
             'group' => $staffgroup,
