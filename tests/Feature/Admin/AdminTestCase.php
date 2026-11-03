@@ -17,12 +17,22 @@ abstract class AdminTestCase extends TestCase
 {
     use RefreshDatabase;
 
+    /** La cuenta con la que se entra al panel: administrador, con acceso total. */
+    protected User $admin;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->seed(UserTypeSeeder::class);
-        $this->actingAs(User::factory()->create());
+        $this->actingAs($this->admin = User::factory()->administrator()->create());
+    }
+
+    /** Cierra la sesión que abrió «actingAs» (también la que guardó en memoria el guard de Sanctum). */
+    protected function signOut(): void
+    {
+        auth('web')->logout();
+        $this->app['auth']->forgetGuards();
     }
 
     /** Crea una persona del personal operativo (por defecto, ayudante activo). */

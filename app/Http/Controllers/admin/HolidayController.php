@@ -49,7 +49,7 @@ class HolidayController extends Controller
                 $table,
                 'admin.holidays',
                 ['date', 'status', 'weekday'],
-                fn (Holiday $holiday) => $this->toggleForm($holiday),
+                fn (Holiday $holiday) => $this->mayOpen('admin.holidays.toggle') ? $this->toggleForm($holiday) : '',
             )->make(true);
         }
 

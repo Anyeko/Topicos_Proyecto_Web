@@ -145,6 +145,15 @@ abstract class ProgrammingTestCase extends AdminTestCase
         }
     }
 
+    /** Una marcación presente de la persona el día de la programación, con su tipo (entrada o salida) y su hora. */
+    protected function mark(Programming $programming, User $user, string $time, string $type = Attendance::IN, string $status = Attendance::PRESENT): void
+    {
+        Attendance::create([
+            'user_id' => $user->id, 'marked_at' => $programming->date->copy()->setTimeFromTimeString($time),
+            'type' => $status === Attendance::PRESENT ? $type : null, 'status' => $status,
+        ]);
+    }
+
     /** Pide al servidor (como lo hace el listado de la pantalla) y devuelve las filas. */
     protected function rows(string $url): array
     {

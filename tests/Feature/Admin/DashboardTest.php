@@ -3,13 +3,10 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Attendance;
-use App\Models\ChangeReason;
 use App\Models\Programming;
-use App\Models\ProgrammingChange;
-use App\Models\Vacation;
 use Illuminate\Support\Carbon;
 
-/** Dashboard: el monitoreo de un día (quién asistió, qué programaciones están completas) y el reemplazo del personal que faltó. */
+/** Dashboard: el monitoreo de un día (quién está presente, qué programaciones están completas) y el cambio de personal desde su detalle. */
 class DashboardTest extends ProgrammingTestCase
 {
     /** Un lunes pasado: la programación ya es «de hoy o anterior», así que hay asistencias que mirar. */
@@ -31,17 +28,6 @@ class DashboardTest extends ProgrammingTestCase
         $this->attend($programming, $group->assistants->first());
 
         return [$group, $programming];
-    }
-
-    private function reason(string $name = 'Inasistencia del personal'): ChangeReason
-    {
-        return ChangeReason::create(['name' => $name, 'description' => 'La persona no asistió', 'status' => true]);
-    }
-
-    /** El cuerpo de «Registrar reemplazos» para un solo reemplazo. */
-    private function replacement(int $oldId, int $newId, array $overrides = []): array
-    {
-        return ['replacements' => [array_merge(['old_id' => $oldId, 'new_id' => $newId, 'reason_id' => '', 'description' => 'No asistió'], $overrides)]];
     }
 
     // ---- La pantalla --------------------------------------------------------------------------------------------------
@@ -219,254 +205,260 @@ class DashboardTest extends ProgrammingTestCase
         $this->board(self::FUTURE)->assertJsonPath('items.0.schedule.timing', null);
     }
 
-    // ---- Detalle y candidatos ----------------------------------------------------------------------------------------------
+    // ---- Presencia: la última marcación del día manda --------------------------------------------------------------------
 
-    public function test_the_detail_shows_who_attended_and_who_did_not(): void
+    public function test_a_person_who_marks_the_exit_is_no_longer_present(): void
     {
-        [$group, $programming] = $this->driverAbsent();
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $this->attend($programming);
+
+        $this->board()->assertJsonPath('items.0.state', 'complete');
+
+        $this->mark($programming, $group->driver, '13:00', Attendance::OUT);
+
+        $this->board()
+            ->assertJsonPath('items.0.state', 'incomplete')
+            ->assertJsonPath('items.0.present', 1)
+            ->assertJsonPath('items.0.missing', 1)
+            ->assertJsonPath('totals.missing', 1)
+            ->assertJsonPath('items.0.crew.0.present', false)
+            ->assertJsonPath('items.0.crew.0.mark', ['state' => 'out', 'time' => '13:00'])
+            ->assertJsonPath('items.0.crew.1.present', true);
+    }
+
+    public function test_marking_the_entry_again_makes_the_person_present_again(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $this->mark($programming, $group->driver, '05:00');
+        $this->mark($programming, $group->assistants->first(), '05:00');
+        $this->mark($programming, $group->driver, '12:00', Attendance::OUT);
+        $this->mark($programming, $group->driver, '12:30');   // vuelve a entrar
+
+        $this->board()
+            ->assertJsonPath('items.0.state', 'complete')
+            ->assertJsonPath('items.0.crew.0.present', true)
+            ->assertJsonPath('items.0.crew.0.mark', ['state' => 'in', 'time' => '12:30']);
+    }
+
+    public function test_an_absence_mark_does_not_change_who_is_present(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $this->mark($programming, $group->driver, '05:00');
+        $this->mark($programming, $group->driver, '09:00', status: Attendance::ABSENT);
+
+        $this->board()->assertJsonPath('items.0.crew.0.present', true)->assertJsonPath('items.0.crew.0.mark', ['state' => 'in', 'time' => '05:00']);
+    }
+
+    public function test_the_board_tells_what_each_person_marked(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $this->mark($programming, $group->driver, '05:10');
+
+        $this->board()
+            ->assertJsonPath('items.0.crew.0.mark', ['state' => 'in', 'time' => '05:10'])
+            ->assertJsonPath('items.0.crew.1.mark', ['state' => 'none', 'time' => null]);
+    }
+
+    public function test_a_finished_programming_stays_complete_even_after_the_exits(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY, ['status' => Programming::FINISHED]);
+        $this->mark($programming, $group->driver, '05:00');
+        $this->mark($programming, $group->driver, '13:00', Attendance::OUT);
+
+        $this->board()->assertJsonPath('items.0.state', 'finished')->assertJsonPath('items.0.crew.0.present', true)->assertJsonPath('totals.missing', 0);
+    }
+
+    public function test_the_attendance_presence_helper_gives_the_state_time_and_first_entry(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $assistant = $group->assistants->first();
+        $this->mark($programming, $group->driver, '05:00');
+        $this->mark($programming, $group->driver, '13:00', Attendance::OUT);
+        $this->mark($programming, $assistant, '06:30');
+
+        $presence = Attendance::presenceOn(self::DAY, [$group->driver_id, $assistant->id, 999999]);
+
+        $this->assertSame(['state' => 'out', 'time' => '13:00', 'since' => '05:00'], $presence[$group->driver_id]);
+        $this->assertSame(['state' => 'in', 'time' => '06:30', 'since' => '06:30'], $presence[$assistant->id]);
+        $this->assertSame(['state' => 'none', 'time' => null, 'since' => null], $presence[999999]);
+        $this->assertSame([], Attendance::presenceOn(self::DAY, []));
+    }
+
+    // ---- Detalle de una programación ----------------------------------------------------------------------------------------
+
+    public function test_the_detail_shows_each_persons_state_and_a_change_button(): void
+    {
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $assistant = $group->assistants->first();
+        $this->mark($programming, $group->driver, '05:10');
+        $this->mark($programming, $group->driver, '13:00', Attendance::OUT);
+        $this->mark($programming, $assistant, '06:30');
 
         $this->get("/admin/dashboard/{$programming->id}")
             ->assertOk()
             ->assertSee($group->zone->name)
             ->assertSee($group->driver->full_name)
-            ->assertSee('Sin asistencia')
-            ->assertSee($group->assistants->first()->full_name)
-            ->assertSee('Asistió a las 05:00')
-            ->assertSee('Reemplazar al personal que no asistió')
-            ->assertSee('Cambiar turno, vehículo o personal');
+            ->assertSee('Salida a las 13:00')
+            ->assertSee($assistant->full_name)
+            ->assertSee('Entrada a las 06:30')
+            ->assertSee('data-staff="' . $group->driver_id . '"', false)
+            ->assertSee('data-staff="' . $assistant->id . '"', false)
+            ->assertSee('data-edit-url="' . route('admin.programmings.edit', $programming) . '"', false)
+            ->assertSee('Cambiar turno, vehículo o personal')
+            ->assertDontSee('Registrar reemplazos');
     }
 
-    public function test_a_complete_programming_has_nobody_to_replace(): void
+    public function test_someone_who_never_marked_shows_as_without_attendance(): void
+    {
+        $programming = $this->programming($this->group(), self::DAY);
+
+        $this->get("/admin/dashboard/{$programming->id}")->assertOk()->assertSee('Sin asistencia')->assertSee('use «Cambiar» en su fila', false);
+    }
+
+    public function test_a_complete_programming_says_the_zone_can_start(): void
     {
         $programming = $this->programming($this->group(), self::DAY);
         $this->attend($programming);
 
-        $this->get("/admin/dashboard/{$programming->id}")
-            ->assertOk()
-            ->assertSee('Todo el personal asistió')
-            ->assertDontSee('Registrar reemplazos');
+        $this->get("/admin/dashboard/{$programming->id}")->assertOk()->assertSee('Todo el personal está presente')->assertSee('dd-change', false);
     }
 
-    public function test_the_replacement_candidates_attended_have_a_contract_and_are_free(): void
-    {
-        [$group, $programming] = $this->driverAbsent();
-        $this->reason();
-
-        $free = $this->driver(['name' => 'Disponible']);
-        $notAttended = $this->driver(['name' => 'Faltó']);
-        $noContract = $this->driver(['name' => 'SinContrato'], withContract: false);
-        $onVacation = $this->driver(['name' => 'DeVacaciones']);
-        $inactive = $this->driver(['name' => 'Inactivo', 'status' => false]);
-        $busy = $this->driver(['name' => 'Ocupado']);
-        $assistant = $this->assistant(['name' => 'EsAyudante']);
-        Vacation::create(['user_id' => $onVacation->id, 'start_date' => self::DAY, 'end_date' => self::DAY, 'days' => 1, 'status' => Vacation::APPROVED]);
-
-        $otherGroup = $this->group(['zone_id' => $this->zone('Zona Sur')->id, 'vehicle_id' => $this->vehicle(3)->id, 'driver_id' => $busy->id]);
-        $this->programming($otherGroup, self::DAY);
-
-        foreach ([$free, $noContract, $onVacation, $inactive, $busy, $assistant] as $person) {
-            $this->attend($programming, $person);
-        }
-
-        $this->get("/admin/dashboard/{$programming->id}")
-            ->assertOk()
-            ->assertSee($free->full_name)
-            ->assertDontSee($notAttended->full_name)
-            ->assertDontSee($noContract->full_name)
-            ->assertDontSee($onVacation->full_name)
-            ->assertDontSee($inactive->full_name)
-            ->assertDontSee($busy->full_name)
-            ->assertDontSee($assistant->full_name);
-    }
-
-    public function test_with_nobody_available_the_detail_says_so(): void
-    {
-        [, $programming] = $this->driverAbsent();
-
-        $this->get("/admin/dashboard/{$programming->id}")->assertOk()->assertSee('No hay conductor disponible que haya asistido hoy');
-    }
-
-    public function test_a_future_programming_cannot_be_replaced_from_the_dashboard(): void
+    public function test_a_future_programming_can_still_be_changed_in_advance(): void
     {
         $programming = $this->programming($this->group(), self::FUTURE);
 
-        $this->get("/admin/dashboard/{$programming->id}")->assertOk()->assertSee('todavía no llega')->assertDontSee('Registrar reemplazos');
+        $this->get("/admin/dashboard/{$programming->id}")
+            ->assertOk()
+            ->assertSee('todavía no llega')
+            ->assertSee('Sin asistencias aún')
+            ->assertSee('dd-change', false);
     }
 
-    public function test_a_finished_programming_has_nothing_to_replace(): void
+    public function test_a_finished_programming_has_no_change_buttons(): void
     {
         $programming = $this->programming($this->group(), self::DAY, ['status' => Programming::FINISHED]);
 
-        $this->get("/admin/dashboard/{$programming->id}")->assertOk()->assertSee('ya se hizo')->assertDontSee('Registrar reemplazos');
-    }
-
-    // ---- Reemplazar al personal que faltó ----------------------------------------------------------------------------------
-
-    public function test_the_driver_who_did_not_attend_is_replaced_by_someone_who_did(): void
-    {
-        [$group, $programming] = $this->driverAbsent();
-        $spare = $this->driver(['name' => 'Suplente']);
-        $this->attend($programming, $spare);
-        $reason = $this->reason();
-
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $spare->id, ['reason_id' => $reason->id, 'description' => 'La persona no asistió']))
+        $this->get("/admin/dashboard/{$programming->id}")
             ->assertOk()
-            ->assertJson(['message' => "Se reemplazó a {$group->driver->full_name} por {$spare->full_name}"]);
-
-        $programming->refresh();
-        $this->assertSame($spare->id, $programming->driver_id);
-        $this->assertSame(Programming::RESCHEDULED, $programming->status);
-
-        $event = $programming->changes()->first();
-        $this->assertSame(ProgrammingChange::UPDATED, $event->action);
-        $this->assertSame(ProgrammingChange::INDIVIDUAL, $event->origin);
-        $this->assertSame('driver', $event->type);
-        $this->assertSame([$group->driver->full_name, $spare->full_name], [$event->item['from'], $event->item['to']]);
-        $this->assertSame([$group->driver_id, $spare->id], [$event->item['from_id'], $event->item['to_id']]);
-        $this->assertSame(['Inasistencia del personal', 'La persona no asistió'], [$event->item['reason'], $event->item['description']]);
-
-        $this->board()->assertJsonPath('items.0.state', 'complete')->assertJsonPath('items.0.status', Programming::RESCHEDULED);
+            ->assertSee('ya se hizo')
+            ->assertDontSee('dd-change', false)
+            ->assertDontSee('Cambiar turno, vehículo o personal');
     }
 
-    public function test_the_replacement_appears_in_the_change_history_of_that_day(): void
+    public function test_the_old_inline_replacement_endpoint_is_gone(): void
     {
-        [$group, $programming] = $this->driverAbsent();
-        $spare = $this->driver(['name' => 'Suplente']);
-        $this->attend($programming, $spare);
+        $programming = $this->programming($this->group(), self::DAY);
 
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $spare->id))->assertOk();
-
-        $this->get("/admin/programmings/{$programming->id}")->assertOk()->assertSee('Conductor')->assertSee($spare->full_name)->assertSee('No asistió');
+        $this->postJson("/admin/dashboard/{$programming->id}/replace", [])->assertNotFound();
     }
 
-    public function test_an_absent_driver_and_assistant_can_be_replaced_together(): void
+    // ---- El editor: persona elegida, círculos y aviso ------------------------------------------------------------------------
+
+    /** Lo que el editor lleva en su bloque JSON (la persona preseleccionada y cómo está cada una ese día). */
+    private function editor(Programming $programming, string $query = ''): array
+    {
+        $html = $this->get("/admin/programmings/{$programming->id}/edit{$query}")->assertOk()->getContent();
+
+        $this->assertSame(1, preg_match('#<script type="application/json" id="modifyData">(.*?)</script>#s', $html, $match));
+
+        return json_decode($match[1], true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function test_the_editor_comes_with_the_chosen_person_already_selected(): void
     {
         $group = $this->group();
         $programming = $this->programming($group, self::DAY);
-        $driver = $this->driver(['name' => 'NuevoConductor']);
-        $assistant = $this->assistant(['name' => 'NuevoAyudante']);
-        $this->attend($programming, $driver);
-        $this->attend($programming, $assistant);
+        $assistant = $group->assistants->first();
 
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", ['replacements' => [
-            ['old_id' => $group->driver_id, 'new_id' => $driver->id, 'description' => 'Faltó el conductor'],
-            ['old_id' => $group->assistants->first()->id, 'new_id' => $assistant->id, 'description' => 'Faltó el ayudante'],
-        ]])->assertOk()->assertJson(['message' => 'Se registraron 2 reemplazos de personal']);
-
-        $programming->refresh();
-        $this->assertSame($driver->id, $programming->driver_id);
-        $this->assertSame([$assistant->id], $programming->assistants->pluck('id')->all());
-        $this->assertSame(2, $programming->changes()->where('action', ProgrammingChange::UPDATED)->count());
+        $this->assertSame($group->driver_id, $this->editor($programming, "?staff={$group->driver_id}")['preselect']);
+        $this->assertSame($assistant->id, $this->editor($programming, "?staff={$assistant->id}")['preselect']);
+        $this->assertNull($this->editor($programming)['preselect'], 'Sin «Cambiar» no hay nadie elegido');
+        $this->assertNull($this->editor($programming, '?staff=' . $this->driver()->id)['preselect'], 'Quien no está en la programación no se puede elegir');
+        $this->assertNull($this->editor($programming, '?staff=abc')['preselect']);
     }
 
-    public function test_someone_who_attended_cannot_be_replaced(): void
+    public function test_each_person_comes_with_a_dot_and_a_label_for_that_day(): void
     {
-        [$group, $programming] = $this->driverAbsent();
-        $spare = $this->assistant(['name' => 'Otro']);
-        $this->attend($programming, $spare);
-        $present = $group->assistants->first();
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $here = $this->driver(['name' => 'Presente']);
+        $left = $this->driver(['name' => 'Salio']);
+        $never = $this->driver(['name' => 'Nunca']);
+        $this->mark($programming, $here, '05:00');
+        $this->mark($programming, $left, '05:00');
+        $this->mark($programming, $left, '13:00', Attendance::OUT);
 
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($present->id, $spare->id))
-            ->assertStatus(422)
-            ->assertJsonPath('plan.errors.0', "Cambio 1: {$present->full_name} sí asistió el 02/03/2026: no se lo puede reemplazar.");
+        $drivers = collect($this->editor($programming)['drivers'])->keyBy('id');
 
-        $this->assertSame(0, $programming->changes()->count());
+        $this->assertSame(['state' => 'in', 'dot' => '🟢', 'label' => 'presente', 'warning' => null], $drivers[$here->id]['presence']);
+        $this->assertSame(
+            ['state' => 'out', 'dot' => '🔴', 'label' => 'salió a las 13:00', 'warning' => 'ya marcó su salida el 02/03/2026 a las 13:00'],
+            $drivers[$left->id]['presence'],
+        );
+        $this->assertSame(
+            ['state' => 'none', 'dot' => '🔴', 'label' => 'sin asistencia', 'warning' => 'no registra asistencia el 02/03/2026'],
+            $drivers[$never->id]['presence'],
+        );
     }
 
-    public function test_the_replacement_must_have_attended(): void
+    public function test_the_warning_for_today_says_that_the_person_has_not_marked_yet(): void
     {
-        [$group, $programming] = $this->driverAbsent();
-        $spare = $this->driver(['name' => 'SinAsistencia']);
+        $group = $this->group();
+        $programming = $this->programming($group, now()->toDateString());
+        $never = $this->driver(['name' => 'Nunca']);
+        $left = $this->driver(['name' => 'Salio']);
+        $this->mark($programming, $left, '05:00');
+        $this->mark($programming, $left, '06:00', Attendance::OUT);
 
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $spare->id))
-            ->assertStatus(422)
-            ->assertJsonPath('plan.errors.0', "Cambio 1: {$spare->full_name} no registra asistencia el 02/03/2026: solo se puede reemplazar por personal que ya asistió.");
+        $drivers = collect($this->editor($programming)['drivers'])->keyBy('id');
 
-        $this->assertSame($group->driver_id, $programming->fresh()->driver_id);
+        $this->assertSame('aún no ha marcado asistencia hoy', $drivers[$never->id]['presence']['warning']);
+        $this->assertSame('ya marcó su salida hoy a las 06:00', $drivers[$left->id]['presence']['warning']);
     }
 
-    public function test_the_replacement_follows_the_usual_availability_rules(): void
+    public function test_a_day_that_has_not_come_has_a_neutral_dot_and_no_warning(): void
     {
-        [$group, $programming] = $this->driverAbsent();
-        $onVacation = $this->driver(['name' => 'DeVacaciones']);
-        $this->attend($programming, $onVacation);
-        Vacation::create(['user_id' => $onVacation->id, 'start_date' => self::DAY, 'end_date' => self::DAY, 'days' => 1, 'status' => Vacation::APPROVED]);
+        $group = $this->group();
+        $programming = $this->programming($group, self::FUTURE);
+        $other = $this->driver(['name' => 'Otro']);
 
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $onVacation->id))
-            ->assertStatus(422)
-            ->assertJsonPath('plan.errors.0', "{$onVacation->full_name}: Tiene vacaciones aprobadas (afecta 02/03/2026).");
+        $presence = collect($this->editor($programming)['drivers'])->keyBy('id')[$other->id]['presence'];
 
-        $busy = $this->driver(['name' => 'Ocupado']);
-        $other = $this->group(['zone_id' => $this->zone('Zona Sur')->id, 'vehicle_id' => $this->vehicle(3)->id, 'driver_id' => $busy->id]);
-        $this->programming($other, self::DAY);
-        $this->attend($programming, $busy);
-
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $busy->id))
-            ->assertStatus(422)
-            ->assertJsonPath('plan.errors.0', "{$busy->full_name}: Ya está programado en Zona Sur (turno Mañana) (afecta 02/03/2026).");
+        $this->assertSame(['state' => 'future', 'dot' => '⚪', 'label' => 'aún sin asistencias', 'warning' => null], $presence);
     }
 
-    public function test_the_replacement_must_be_of_the_same_kind_of_staff(): void
+    public function test_the_current_staff_list_also_shows_the_dots(): void
     {
-        [$group, $programming] = $this->driverAbsent();
-        $assistant = $this->assistant(['name' => 'Ayudante']);
-        $this->attend($programming, $assistant);
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $this->mark($programming, $group->driver, '05:00');
 
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $assistant->id))
-            ->assertStatus(422)
-            ->assertJsonPath('plan.errors.0', "{$assistant->full_name}: Es Ayudante y aquí se necesita un Conductor.");
+        $this->get("/admin/programmings/{$programming->id}/edit")
+            ->assertOk()
+            ->assertSee('🟢 Conductor — ' . $group->driver->full_name . ' · presente')
+            ->assertSee('🔴 Ayudante — ' . $group->assistants->first()->full_name . ' · sin asistencia')
+            ->assertSee('cc-warning', false);
     }
 
-    public function test_each_replacement_needs_a_reason(): void
+    public function test_choosing_someone_who_has_not_marked_is_only_a_warning_and_the_change_goes_through(): void
     {
-        [$group, $programming] = $this->driverAbsent();
-        $spare = $this->driver(['name' => 'Suplente']);
-        $this->attend($programming, $spare);
+        $group = $this->group();
+        $programming = $this->programming($group, self::DAY);
+        $nobody = $this->driver(['name' => 'SinMarcar']);   // contrato vigente, pero no marcó asistencia
+        $change = ['type' => 'staff', 'old_id' => $group->driver_id, 'new_id' => $nobody->id, 'reason_id' => '', 'description' => 'Faltó el conductor'];
 
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $spare->id, ['description' => '']))
-            ->assertStatus(422)
-            ->assertJsonPath('plan.errors.0', 'Cambio 1: indique el motivo del cambio (elija uno predefinido o escríbalo).');
-    }
+        $this->postJson("/admin/programmings/validate/{$programming->id}", ['changes' => [$change]])->assertOk()->assertJsonPath('ok', true);
+        $this->putJson("/admin/programmings/{$programming->id}", ['changes' => [$change]])->assertOk();
 
-    public function test_at_least_one_replacement_is_needed(): void
-    {
-        [, $programming] = $this->driverAbsent();
-
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", [])
-            ->assertStatus(422)
-            ->assertJsonPath('plan.errors.0', 'Elija a quién reemplaza a cada persona que no asistió.');
-    }
-
-    public function test_a_future_or_finished_programming_cannot_be_replaced(): void
-    {
-        $future = $this->programming($this->group(), self::FUTURE);
-        $finished = $this->programming($this->group(), self::DAY, ['status' => Programming::FINISHED]);
-        $spare = $this->driver();
-
-        $this->postJson("/admin/dashboard/{$future->id}/replace", $this->replacement($future->driver_id, $spare->id))
-            ->assertStatus(409)
-            ->assertJsonPath('message', 'Todavía no hay asistencias: la programación es del 04/03/2030. Para cambiarla con anticipación use «Modificar» en Programación.');
-        $this->postJson("/admin/dashboard/{$finished->id}/replace", $this->replacement($finished->driver_id, $spare->id))
-            ->assertStatus(409)
-            ->assertJsonPath('message', 'La programación ya está finalizada: no se puede modificar.');
-    }
-
-    public function test_the_same_programming_can_be_replaced_again_and_stays_rescheduled(): void
-    {
-        [$group, $programming] = $this->driverAbsent();
-        $first = $this->driver(['name' => 'Primero']);
-        $second = $this->driver(['name' => 'Segundo']);
-        $this->attend($programming, $first);
-        $this->attend($programming, $second);
-
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($group->driver_id, $first->id))->assertOk();
-        // El primero tampoco asistió en realidad: se lo quita (su asistencia se anula) y se lo reemplaza por el segundo.
-        Attendance::where('user_id', $first->id)->delete();
-
-        $this->postJson("/admin/dashboard/{$programming->id}/replace", $this->replacement($first->id, $second->id))->assertOk();
-
-        $this->assertSame($second->id, $programming->fresh()->driver_id);
+        $this->assertSame($nobody->id, $programming->fresh()->driver_id);
         $this->assertSame(Programming::RESCHEDULED, $programming->fresh()->status);
-        $this->assertSame(2, $programming->changes()->where('action', ProgrammingChange::UPDATED)->count());
+        $this->assertSame('driver', $programming->changes()->first()->type);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -34,6 +35,7 @@ class DatabaseSeeder extends Seeder
         $admin = User::firstOrNew(['email' => env('ADMIN_EMAIL', 'admin@rsu.test')]);
         $admin->name = 'Administrador RSU';
         $admin->email_verified_at ??= now();
+        $admin->profile_id = Profile::administrator()->id; // acceso total al panel
 
         // Solo se regraba la clave si cambió: un hash nuevo invalida las sesiones abiertas del administrador.
         if (! $admin->exists || ! Hash::check($password, $admin->password)) {

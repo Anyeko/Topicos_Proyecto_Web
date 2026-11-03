@@ -10,7 +10,9 @@
         'title' => 'Feriados',
         'lead' => 'Los feriados activos afectan la programación: en esas fechas no se generan recorridos.',
         'button' => 'Nuevo feriado',
-        'extra' => '<button type="button" class="btn btn-success" id="btnLoadHolidays"><i class="bi bi-calendar-check me-1"></i>Cargar feriados Perú</button>',
+        'extra' => \App\Support\Permissions::allows(auth()->user(), 'admin.holidays.load')
+            ? '<button type="button" class="btn btn-success" id="btnLoadHolidays"><i class="bi bi-calendar-check me-1"></i>Cargar feriados Perú</button>'
+            : '',
     ])
 
     <div class="kpi-grid">

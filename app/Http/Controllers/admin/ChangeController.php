@@ -75,8 +75,10 @@ class ChangeController extends Controller
                     . ($change->batch ? 'Masivo · lote #' . $change->batch->id : 'Individual') . '</small></span>')
                 ->addColumn('actions', fn (ProgrammingChange $change) => '<div class="actions">'
                     . '<button type="button" class="btn-icon btn-icon-detail btnDetalle" data-id="' . $change->id . '" title="Ver el detalle del cambio"><i class="bi bi-eye"></i></button>'
-                    . '<form action="' . route('admin.changes.destroy', $change) . '" method="POST" class="frmRevert d-inline">' . csrf_field() . method_field('DELETE')
-                    . '<button type="submit" class="btn-icon btn-icon-delete" title="Eliminar el cambio y volver al valor anterior"><i class="bi bi-trash3"></i></button></form>'
+                    . ($this->mayOpen('admin.changes.destroy')
+                        ? '<form action="' . route('admin.changes.destroy', $change) . '" method="POST" class="frmRevert d-inline">' . csrf_field() . method_field('DELETE')
+                            . '<button type="submit" class="btn-icon btn-icon-delete" title="Eliminar el cambio y volver al valor anterior"><i class="bi bi-trash3"></i></button></form>'
+                        : '')
                     . '</div>')
                 // La búsqueda mira el número del cambio, quién lo hizo y la zona de la programación afectada.
                 ->filter(function (Builder $query) use ($request) {

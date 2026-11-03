@@ -4,6 +4,7 @@ namespace App\Http\Controllers\admin;
 
 use App\Http\Controllers\admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
+use App\Models\Attendance;
 use App\Models\ChangeReason;
 use App\Models\Holiday;
 use App\Models\Programming;
@@ -92,21 +93,57 @@ class ProgrammingController extends Controller
         return view('admin.programmings.create', $this->formData());
     }
 
-    /** «Modificar programación»: cambiar el turno, el vehículo o el personal de un día, con el motivo de cada cambio. */
-    public function edit(Programming $programming)
+    /**
+     * «Modificar programación»: cambiar el turno, el vehículo o el personal de un día, con el motivo de cada cambio. Con
+     * `?staff=ID` (el botón «Cambiar» del dashboard) la persona ya viene elegida en «Personal actual». Cada persona lleva además
+     * cómo está ese día (círculo verde o rojo): si el nuevo personal aún no marcó asistencia se avisa, pero no se impide.
+     */
+    public function edit(Request $request, Programming $programming)
     {
         if ($programming->isFinished()) {
             return $this->conflict('Una programación finalizada ya no se puede modificar.');
         }
 
+        $programming->load(['staffGroup', 'zone', 'schedule', 'vehicle', 'driver', 'assistants']);
+        $drivers = $this->people(UserType::DRIVER);
+        $assistants = $this->people(UserType::ASSISTANT);
+
+        $ids = $programming->crew()->pluck('id')->merge($drivers->pluck('id'))->merge($assistants->pluck('id'))->unique()->values()->all();
+        $marks = Attendance::presenceOn($programming->date, $ids);
+        $staff = $request->integer('staff');
+
         return view('admin.programmings.edit', [
-            'programming' => $programming->load(['staffGroup', 'zone', 'schedule', 'vehicle', 'driver', 'assistants']),
+            'programming' => $programming,
             'schedules' => Schedule::orderBy('time_start')->get(),
             'vehicles' => Vehicle::orderBy('name')->get(),
             'reasons' => ChangeReason::active()->orderBy('name')->get(['id', 'name', 'description']),
-            'drivers' => $this->people(UserType::DRIVER),
-            'assistantsList' => $this->people(UserType::ASSISTANT),
+            'drivers' => $drivers,
+            'assistantsList' => $assistants,
+            'presence' => collect($ids)->mapWithKeys(fn (int $id) => [$id => $this->presenceInfo($marks[$id], $programming->date)])->all(),
+            'preselect' => $staff && $programming->crew()->contains('id', $staff) ? $staff : null,
         ]);
+    }
+
+    /**
+     * Cómo está una persona ese día, para el editor: un círculo (verde si está presente, rojo si no marcó o ya marcó su salida,
+     * blanco si el día todavía no llega), una etiqueta corta y, si no está presente, el aviso que se muestra al elegirla.
+     *
+     * @param  array{state: string, time: string|null}  $mark
+     * @return array{state: string, dot: string, label: string, warning: string|null}
+     */
+    private function presenceInfo(array $mark, Carbon $date): array
+    {
+        if ($date->copy()->startOfDay()->gt(now()->startOfDay())) {
+            return ['state' => 'future', 'dot' => '⚪', 'label' => 'aún sin asistencias', 'warning' => null];
+        }
+
+        $when = $date->isToday() ? 'hoy' : 'el ' . $date->format('d/m/Y');
+
+        return match ($mark['state']) {
+            'in' => ['state' => 'in', 'dot' => '🟢', 'label' => 'presente', 'warning' => null],
+            'out' => ['state' => 'out', 'dot' => '🔴', 'label' => "salió a las {$mark['time']}", 'warning' => "ya marcó su salida {$when} a las {$mark['time']}"],
+            default => ['state' => 'none', 'dot' => '🔴', 'label' => 'sin asistencia', 'warning' => $date->isToday() ? 'aún no ha marcado asistencia hoy' : "no registra asistencia {$when}"],
+        };
     }
 
     /** Detalle de una programación: el personal asignado y el historial de cambios (se muestra en el panel lateral). */
@@ -494,12 +531,16 @@ class ProgrammingController extends Controller
         }
 
         return '<div class="actions">'
-            . '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $row->id . '" title="Modificar la programación">'
-            . '<i class="bi bi-pencil"></i></button>'
-            . $this->deleteForm(route('admin.programmings.destroy', $row->id))
+            . ($this->mayOpen('admin.programmings.edit')
+                ? '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $row->id . '" title="Modificar la programación">'
+                    . '<i class="bi bi-pencil"></i></button>'
+                : '')
+            . ($this->mayOpen('admin.programmings.destroy') ? $this->deleteForm(route('admin.programmings.destroy', $row->id)) : '')
             . $detail
-            . '<form action="' . route('admin.programmings.finish', $row->id) . '" method="POST" class="frmFinish d-inline">' . csrf_field()
-            . '<button type="submit" class="btn-icon btn-icon-finish" title="Finalizar la programación"><i class="bi bi-check-lg"></i></button></form>'
+            . ($this->mayOpen('admin.programmings.finish')
+                ? '<form action="' . route('admin.programmings.finish', $row->id) . '" method="POST" class="frmFinish d-inline">' . csrf_field()
+                    . '<button type="submit" class="btn-icon btn-icon-finish" title="Finalizar la programación"><i class="bi bi-check-lg"></i></button></form>'
+                : '')
             . '</div>';
     }
 

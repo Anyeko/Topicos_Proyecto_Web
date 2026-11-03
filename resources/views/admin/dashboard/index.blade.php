@@ -12,7 +12,9 @@
         <div class="page-actions">
             <span class="db-updated" id="dbUpdated"></span>
             <button type="button" class="btn btn-ghost" id="btnRefresh"><i class="bi bi-arrow-repeat me-1"></i>Actualizar</button>
-            <a href="{{ route('admin.programmings.index') }}" class="btn btn-primary"><i class="bi bi-calendar-check me-1"></i>Ir a Programación</a>
+            @routecan('admin.programmings.index')
+                <a href="{{ route('admin.programmings.index') }}" class="btn btn-primary"><i class="bi bi-calendar-check me-1"></i>Ir a Programación</a>
+            @endroutecan
         </div>
     </div>
 
@@ -162,7 +164,7 @@
                 if (data.is_future) {
                     facts.push(['f-pending', t.pending, 'Sin asistencias todavía']);
                 } else {
-                    facts.push(['f-complete', t.complete, 'Completas'], ['f-incomplete', t.incomplete, 'Incompletas'], ['f-missing', t.missing, 'Personal sin asistencia']);
+                    facts.push(['f-complete', t.complete, 'Completas'], ['f-incomplete', t.incomplete, 'Incompletas'], ['f-missing', t.missing, 'Personal faltante']);
                 }
                 $('#dbFacts').html(facts.map((fact) => '<span class="db-fact ' + fact[0] + '"><b>' + fact[1] + '</b>' + fact[2] + '</span>').join(''));
             }
@@ -170,7 +172,13 @@
             function personChip(person) {
                 const status = person.present === true ? 'is-present' : (person.present === false ? 'is-absent' : 'is-unknown');
                 const icon = person.present === true ? 'bi-check-circle-fill' : (person.present === false ? 'bi-x-circle-fill' : 'bi-hourglass-split');
-                const title = person.present === true ? 'Asistió' : (person.present === false ? 'No registra asistencia' : 'Aún sin asistencias');
+                // Verde mientras su última marcación sea una entrada; rojo si no marcó o ya marcó su salida.
+                const mark = person.mark;
+                const title = person.present === true
+                    ? (mark && mark.time ? 'Presente: su última marcación fue una entrada a las ' + mark.time : 'Presente')
+                    : (person.present === false
+                        ? (mark && mark.state === 'out' ? 'Marcó su salida a las ' + mark.time : 'No registra asistencia')
+                        : 'Aún sin asistencias');
 
                 return '<li class="db-person ' + status + '" title="' + title + '">'
                     + '<span class="db-ava">' + esc(initials(person.name)) + '</span>'
@@ -288,98 +296,22 @@
                 }
             }, REFRESH_MS);
 
-            // ---- Detalle y reemplazo de personal -------------------------------------------------------------------------
+            // ---- Detalle y cambio de personal -------------------------------------------------------------------------
             const reload = load; // lo usa el editor de turno, vehículo y personal
 
             $(document).on('click', '.db-open', function () {
-                window.crudOpenForm(showUrl.replace('__ID__', $(this).data('id')), 'Detalle de la programación', 'Asistencia del personal y reemplazos.');
+                window.crudOpenForm(showUrl.replace('__ID__', $(this).data('id')), 'Detalle de la programación', 'Asistencia del personal y cambios.');
             });
 
-            // El mismo editor de la pantalla de Programación, como acceso directo para cambiar el turno o el vehículo.
+            // El mismo editor de la pantalla de Programación, como acceso directo para cambiar el turno, el vehículo o el personal.
             $(document).on('click', '#btnEditDay', function () {
-                window.crudOpenForm($('#replaceForm').data('edit-url'), 'Modificar programación', 'Cambie el turno, el vehículo o el personal de este día.');
+                window.crudOpenForm($('#ddRoot').data('edit-url'), 'Modificar programación', 'Cambie el turno, el vehículo o el personal de este día.');
             });
 
-            function replaceCards() {
-                return $('#replaceForm .dd-card').filter(function () { return $(this).find('.dd-new').val(); });
-            }
-
-            function replacementsPayload() {
-                return replaceCards().map(function () {
-                    const $card = $(this);
-
-                    return {
-                        type: 'staff', old_id: $card.data('old-id'), new_id: $card.find('.dd-new').val(),
-                        reason_id: $card.find('.dd-reason').val() || '', description: $.trim($card.find('.dd-text').val())
-                    };
-                }).get();
-            }
-
-            let checkRequest = 0;
-
-            // Revisa con el servidor (mismas reglas que programar) cómo quedaría el día con los reemplazos elegidos.
-            function checkReplacements() {
-                const changes = replacementsPayload();
-                const $banner = $('#replaceBanner');
-                const $save = $('#btnReplace').prop('disabled', true);
-
-                $('#replaceForm .dd-card').removeClass('is-ready');
-                if (!changes.length) {
-                    $banner.prop('hidden', true);
-                    return;
-                }
-
-                const mine = ++checkRequest;
-
-                $.post($('#replaceForm').data('validate-url'), { _token: $('#replaceForm [name="_token"]').val(), changes: changes })
-                    .done(function (plan) {
-                        if (mine !== checkRequest) {
-                            return;
-                        }
-                        if (plan.ok) {
-                            replaceCards().addClass('is-ready');
-                            setBanner($banner, 'ok', '<div class="pb-title"><i class="bi bi-check-circle-fill"></i> Personal disponible para el reemplazo.</div>');
-                        } else {
-                            setBanner($banner, 'bad', errorsHtml(plan));
-                        }
-                        $save.prop('disabled', !plan.ok);
-                    })
-                    .fail(function (xhr) { window.crudShowError(xhr, 'No se pudo revisar el reemplazo.'); });
-            }
-
-            $(document).on('change', '#replaceForm .dd-new', checkReplacements);
-
-            // Al elegir un motivo predefinido, el texto se completa solo (si no se escribió otra cosa).
-            $(document).on('change', '#replaceForm .dd-reason', function () {
-                const $text = $(this).closest('.dd-card').find('.dd-text');
-                const auto = $(this).find('option:selected').data('description') || $text.attr('data-auto');
-
-                if (!$text.val() || $text.val() === $text.data('last')) {
-                    $text.val(auto);
-                }
-                $text.data('last', auto);
-            });
-
-            $(document).on('submit', '#replaceForm', function (e) {
-                e.preventDefault();
-
-                const $form = $(this);
-                const $save = $('#btnReplace').prop('disabled', true);
-
-                $.post($form.attr('action'), { _token: $form.find('[name="_token"]').val(), replacements: replacementsPayload() })
-                    .done(function (response) {
-                        drawer.hide();
-                        load();
-                        window.crudShowSuccess(response.message);
-                    })
-                    .fail(function (xhr) {
-                        if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.plan) {
-                            setBanner($('#replaceBanner'), 'bad', errorsHtml(xhr.responseJSON.plan));
-                        } else {
-                            window.crudShowError(xhr, 'No se pudo registrar el reemplazo.');
-                        }
-                        $save.prop('disabled', false);
-                    });
+            // «Cambiar» en una persona: el mismo editor, con esa persona ya elegida en «Personal actual» (no hay que buscarla).
+            $(document).on('click', '.dd-change', function () {
+                window.crudOpenForm($('#ddRoot').data('edit-url') + '?staff=' + $(this).data('staff'), 'Cambiar personal',
+                    'La persona ya está elegida: seleccione quién la reemplaza.');
             });
 
             // ---- Editor de turno, vehículo y personal (compartido con Programación) ------------------------------------

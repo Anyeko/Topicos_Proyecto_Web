@@ -2,6 +2,7 @@
 
 namespace App\Actions\Fortify;
 
+use App\Models\Profile;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
@@ -26,10 +27,16 @@ class CreateNewUser implements CreatesNewUsers
             'terms' => Jetstream::hasTermsAndPrivacyPolicyFeature() ? ['accepted', 'required'] : '',
         ])->validate();
 
+        // La primera cuenta que se registra es la del administrador: tiene acceso total. Las siguientes nacen sin perfil
+        // (sin permisos) hasta que un administrador se los asigne desde la gestión de usuarios.
+        $administrator = Profile::administrator();
+        $first = $administrator && ! $administrator->users()->exists();
+
         return User::create([
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => Hash::make($input['password']),
+            'profile_id' => $first ? $administrator->id : null,
         ]);
     }
 }

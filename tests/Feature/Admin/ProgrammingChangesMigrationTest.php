@@ -34,7 +34,9 @@ class ProgrammingChangesMigrationTest extends ProgrammingTestCase
     {
         $programming = $this->programming($this->group(), self::MONDAY);
 
-        Artisan::call('migrate:rollback', ['--step' => 1, '--path' => 'database/migrations/' . self::MIGRATION . '.php']);
+        // «--path» limita lo que se revierte a esa migración; «--step» solo mira las últimas ejecutadas, así que es amplio
+        // para que otras migraciones posteriores a ella no la dejen fuera.
+        Artisan::call('migrate:rollback', ['--step' => 100, '--path' => 'database/migrations/' . self::MIGRATION . '.php']);
         $this->assertFalse(\Schema::hasColumn('programmingchanges', 'type'));
 
         $this->row($programming->id, 'creada', [['label' => 'Zona', 'from' => null, 'to' => 'Zona 1'], ['label' => 'Turno', 'from' => null, 'to' => 'Mañana']], '2027-01-01 08:00:00');
@@ -126,7 +128,7 @@ class ProgrammingChangesMigrationTest extends ProgrammingTestCase
         $before = DB::table('programmingchanges')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
 
         $this->migrate();                                         // ya aplicada: no hace nada
-        Artisan::call('migrate:rollback', ['--step' => 1, '--path' => 'database/migrations/' . self::MIGRATION . '.php']);
+        Artisan::call('migrate:rollback', ['--step' => 100, '--path' => 'database/migrations/' . self::MIGRATION . '.php']);
         $this->migrate();                                         // deshecha y vuelta a aplicar: los registros ya están separados
 
         $after = DB::table('programmingchanges')->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
@@ -176,7 +178,7 @@ class ProgrammingChangesMigrationTest extends ProgrammingTestCase
         Schema::table('programmingchanges', fn (Blueprint $table) => $table->string('type', 12)->nullable());
         DB::table('migrations')->insert(['migration' => self::MIGRATION, 'batch' => 99]);
 
-        Artisan::call('migrate:rollback', ['--step' => 1, '--path' => 'database/migrations/' . self::MIGRATION . '.php']);
+        Artisan::call('migrate:rollback', ['--step' => 100, '--path' => 'database/migrations/' . self::MIGRATION . '.php']);
 
         $this->assertFalse(Schema::hasColumn('programmingchanges', 'type'));
         $this->assertFalse(Schema::hasColumn('programmingchanges', 'change_batch_id'));

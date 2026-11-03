@@ -192,7 +192,7 @@ class PersonnelTest extends AdminTestCase
 
     public function test_the_logged_in_user_cannot_delete_themselves(): void
     {
-        $me = User::factory()->create(); // administrador: el personal no entra al panel
+        $me = User::factory()->administrator()->create(); // administrador: el personal no entra al panel
         $this->actingAs($me);
 
         $this->deleteJson("/admin/personnel/{$me->id}")->assertStatus(409);

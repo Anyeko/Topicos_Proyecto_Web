@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Profile;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -36,7 +37,22 @@ class UserFactory extends Factory
             'remember_token' => Str::random(10),
             'profile_photo_path' => null,
             'current_team_id' => null,
+            'status' => true,
         ];
+    }
+
+    /** Cuenta de sistema con el perfil de administrador (acceso total al panel). */
+    public function administrator(): static
+    {
+        return $this->state(fn () => ['profile_id' => Profile::administrator()->id]);
+    }
+
+    /** Cuenta de sistema con el perfil indicado (el modelo o su nombre). */
+    public function withProfile(Profile|string $profile): static
+    {
+        return $this->state(fn () => [
+            'profile_id' => $profile instanceof Profile ? $profile->id : Profile::where('name', $profile)->firstOrFail()->id,
+        ]);
     }
 
     /**

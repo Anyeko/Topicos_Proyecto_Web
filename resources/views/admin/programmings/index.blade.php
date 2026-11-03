@@ -12,7 +12,9 @@
         'lead' => 'La programación de cada día: qué zona recorre qué vehículo, en qué turno y con qué personal. Abre en el día de hoy.',
         'button' => 'Nueva programación',
         'extra' => '<a href="' . route('admin.index') . '" class="btn btn-ghost"><i class="bi bi-house me-1"></i>Ir al inicio</a>'
-            . '<button type="button" class="btn btn-outline-primary" id="btnMass"><i class="bi bi-layers me-1"></i>Programación masiva</button>',
+            . (\App\Support\Permissions::allows(auth()->user(), 'admin.programmings.mass')
+                ? '<button type="button" class="btn btn-outline-primary" id="btnMass"><i class="bi bi-layers me-1"></i>Programación masiva</button>'
+                : ''),
     ])
 
     <div class="card filter-card">

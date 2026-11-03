@@ -10,9 +10,11 @@ use App\Http\Controllers\admin\ContractController;
 use App\Http\Controllers\admin\DashboardController;
 use App\Http\Controllers\admin\HolidayController;
 use App\Http\Controllers\admin\PersonnelController;
+use App\Http\Controllers\admin\ProfileController;
 use App\Http\Controllers\admin\ProgrammingController;
 use App\Http\Controllers\admin\ScheduleController;
 use App\Http\Controllers\admin\StaffGroupController;
+use App\Http\Controllers\admin\UserController;
 use App\Http\Controllers\admin\UserTypeController;
 use App\Http\Controllers\admin\VehicleColorController;
 use App\Http\Controllers\admin\VehicleController;
@@ -37,7 +39,8 @@ Route::middleware([
 ])->group(function () {
     Route::redirect('/dashboard', '/admin')->name('dashboard');
 
-    Route::prefix('admin')->name('admin.')->group(function () {
+    // Cada ruta del panel pide el permiso que el catálogo (App\Support\Permissions) le asigna.
+    Route::prefix('admin')->name('admin.')->middleware('permission')->group(function () {
         Route::get('/', [AdminController::class, 'index'])->name('index');
 
         // Gestión de vehículos
@@ -106,7 +109,6 @@ Route::middleware([
             Route::get('dashboard', 'index')->name('dashboard');
             Route::get('dashboard/data', 'data')->name('dashboard.data'); // antes de {programming}: «data» no es una programación
             Route::get('dashboard/{programming}', 'show')->name('dashboard.show');
-            Route::post('dashboard/{programming}/replace', 'replace')->name('dashboard.replace');
         });
 
         Route::controller(ProgrammingController::class)->group(function () {
@@ -118,5 +120,12 @@ Route::middleware([
             Route::post('programmings/{programming}/finish', 'finish')->name('programmings.finish');
         });
         Route::resource('programmings', ProgrammingController::class);
+
+        // Gestión de usuarios: las cuentas del panel, sus perfiles (tipos de usuario) y los permisos de cada una
+        Route::post('users/check/{user?}', [UserController::class, 'check'])->name('users.check');
+        Route::get('users/{user}/permissions', [UserController::class, 'permissions'])->name('users.permissions');
+        Route::put('users/{user}/permissions', [UserController::class, 'updatePermissions'])->name('users.permissions.update');
+        Route::resource('users', UserController::class)->except('show');
+        Route::resource('profiles', ProfileController::class)->except('show');
     });
 });

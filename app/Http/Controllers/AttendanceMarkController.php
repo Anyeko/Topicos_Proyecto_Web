@@ -57,6 +57,14 @@ class AttendanceMarkController extends Controller
             return response()->json(['message' => 'Su usuario está inactivo. Consulte con su supervisor.'], 403);
         }
 
+        // Solo marca quien tiene un contrato vigente y en curso hoy.
+        if (! $user->contractOn(now())) {
+            return response()->json([
+                'message' => 'No tiene un contrato vigente: no puede marcar asistencia. Consulte con su supervisor.',
+                'name' => $user->full_name,
+            ], 403);
+        }
+
         return $this->mark($user);
     }
 
@@ -93,10 +101,7 @@ class AttendanceMarkController extends Controller
             'name' => $user->full_name,
             'time' => $now->format('H:i'),
             'schedule' => $schedule?->name,
-            'warning' => implode(' ', array_filter([
-                $user->contractOn($now) ? null : 'No tiene un contrato vigente. Avise a su supervisor.',
-                $schedule ? null : 'No hay un turno configurado para esta hora: la asistencia se registró sin turno. Avise a su supervisor.',
-            ])) ?: null,
+            'warning' => $schedule ? null : 'No hay un turno configurado para esta hora: la asistencia se registró sin turno. Avise a su supervisor.',
         ]);
     }
 }

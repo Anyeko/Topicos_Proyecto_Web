@@ -39,8 +39,8 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 
-        // El personal operativo no inicia sesión en el panel. El aviso solo se da si la contraseña es correcta,
-        // para no revelar a desconocidos qué correos pertenecen a personal.
+        // El personal operativo y las cuentas inactivas no inician sesión en el panel. El aviso solo se da si la
+        // contraseña es correcta, para no revelar a desconocidos qué correos pertenecen a personal o están inactivos.
         Fortify::authenticateUsing(function (Request $request) {
             $user = User::where(Fortify::username(), $request->input(Fortify::username()))->first();
 
@@ -50,6 +50,10 @@ class FortifyServiceProvider extends ServiceProvider
 
             if ($user->isPersonnel()) {
                 throw ValidationException::withMessages([Fortify::username() => EnsureUserIsAdministrator::MESSAGE]);
+            }
+
+            if ($user->status === false) {
+                throw ValidationException::withMessages([Fortify::username() => EnsureUserIsAdministrator::INACTIVE_MESSAGE]);
             }
 
             return $user;

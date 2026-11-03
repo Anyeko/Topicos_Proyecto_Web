@@ -325,12 +325,16 @@ class VacationController extends Controller
                 . '<i class="bi bi-lock"></i></span></div>';
         }
 
+        $decide = $this->mayOpen('admin.vacations.approve');
+
         return '<div class="actions">'
-            . $this->decisionForm(route('admin.vacations.approve', $vacation->id), 'approve', 'Aprobar', 'bi-check-lg', 'btn-icon-ok')
-            . $this->decisionForm(route('admin.vacations.reject', $vacation->id), 'reject', 'Rechazar', 'bi-x-lg', 'btn-icon-reject')
-            . '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $vacation->id . '" title="Editar">'
-            . '<i class="bi bi-pencil"></i></button>'
-            . $this->deleteForm(route('admin.vacations.destroy', $vacation->id))
+            . ($decide ? $this->decisionForm(route('admin.vacations.approve', $vacation->id), 'approve', 'Aprobar', 'bi-check-lg', 'btn-icon-ok') : '')
+            . ($decide ? $this->decisionForm(route('admin.vacations.reject', $vacation->id), 'reject', 'Rechazar', 'bi-x-lg', 'btn-icon-reject') : '')
+            . ($this->mayOpen('admin.vacations.edit')
+                ? '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $vacation->id . '" title="Editar">'
+                    . '<i class="bi bi-pencil"></i></button>'
+                : '')
+            . ($this->mayOpen('admin.vacations.destroy') ? $this->deleteForm(route('admin.vacations.destroy', $vacation->id)) : '')
             . '</div>';
     }
 

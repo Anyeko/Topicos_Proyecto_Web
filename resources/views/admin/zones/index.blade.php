@@ -11,7 +11,9 @@
         'title' => 'Zonas',
         'lead' => 'Áreas de recolección dibujadas en el mapa; se usarán para armar las programaciones.',
         'button' => 'Nueva zona',
-        'extra' => '<button type="button" class="btn btn-outline-primary" id="btnZoneMap"><i class="bi bi-map me-1"></i>Ver mapa de zonas</button>',
+        'extra' => \App\Support\Permissions::allows(auth()->user(), 'admin.zones.map')
+            ? '<button type="button" class="btn btn-outline-primary" id="btnZoneMap"><i class="bi bi-map me-1"></i>Ver mapa de zonas</button>'
+            : '',
     ])
 
     <div class="card">
@@ -37,7 +39,9 @@
 
     @include('admin.partials.crud-drawer', ['size' => 'drawer-xl'])
 
-    @include('admin.zones.partials.explorer')
+    @routecan('admin.zones.map')
+        @include('admin.zones.partials.explorer')
+    @endroutecan
 
     {{-- Visor del perímetro de una zona --}}
     <div class="modal fade" id="zoneViewer" tabindex="-1" aria-labelledby="zvTitle" aria-hidden="true">
@@ -872,5 +876,7 @@
             });
         });
     </script>
-    @include('admin.zones.partials.explorer-scripts')
+    @routecan('admin.zones.map')
+        @include('admin.zones.partials.explorer-scripts')
+    @endroutecan
 @stop

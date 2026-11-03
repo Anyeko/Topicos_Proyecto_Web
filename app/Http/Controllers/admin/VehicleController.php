@@ -56,8 +56,10 @@ class VehicleController extends Controller
                 $table,
                 'admin.vehicles',
                 ['image', 'code', 'plate', 'color_badge', 'status_badge'],
-                fn (Vehicle $vehicle) => '<button type="button" class="btn-icon btn-icon-images btnImagenes" data-id="' . $vehicle->id . '" '
-                    . 'title="Imágenes (' . $vehicle->images->count() . ')"><i class="bi bi-images"></i></button>'
+                fn (Vehicle $vehicle) => $this->mayOpen('admin.vehicles.images.index')
+                    ? '<button type="button" class="btn-icon btn-icon-images btnImagenes" data-id="' . $vehicle->id . '" '
+                        . 'title="Imágenes (' . $vehicle->images->count() . ')"><i class="bi bi-images"></i></button>'
+                    : ''
             )->make(true);
         }
 

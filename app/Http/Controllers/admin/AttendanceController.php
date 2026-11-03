@@ -233,7 +233,10 @@ class AttendanceController extends Controller
         ];
     }
 
-    /** Reglas de negocio del instante: no puede ser futuro ni repetir un registro de la misma persona en ese minuto. */
+    /**
+     * Reglas de negocio del instante: no puede ser futuro, la persona debe tener un contrato vigente y en curso ese día, y no
+     * puede repetir un registro de la misma persona en ese minuto.
+     */
     private function assertMomentAllowed(Carbon $at, ?int $userId, ?Attendance $attendance): void
     {
         if ($at->gt(now())) {
@@ -241,6 +244,16 @@ class AttendanceController extends Controller
             $field = $at->toDateString() > now()->toDateString() ? 'date' : 'time';
 
             throw ValidationException::withMessages([$field => 'No se puede registrar una asistencia con fecha u hora futura.']);
+        }
+
+        // Solo se registra asistencia (presente o ausente) al personal con contrato activo que cubra ese día. El aviso va en la
+        // fecha: es la fecha la que lo decide, y así también aparece al editar un registro (donde la persona no se puede cambiar).
+        $user = $userId ? User::personnel()->find($userId) : null;
+
+        if ($user && ! $user->contractOn($at)) {
+            throw ValidationException::withMessages([
+                'date' => "No se puede registrar la asistencia: {$user->full_name} no tiene un contrato vigente el {$at->format('d/m/Y')}.",
+            ]);
         }
 
         $duplicated = $userId && Attendance::query()

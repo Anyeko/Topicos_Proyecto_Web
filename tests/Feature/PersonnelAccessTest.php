@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureUserIsAdministrator;
+use App\Models\Contract;
 use App\Models\User;
 use App\Models\UserType;
 use Database\Seeders\UserTypeSeeder;
@@ -85,6 +86,7 @@ class PersonnelAccessTest extends TestCase
     public function test_personnel_can_still_use_the_mark_module(): void
     {
         $person = $this->staff(['password' => 'clave123']);
+        Contract::create(['user_id' => $person->id, 'type' => Contract::PERMANENT, 'start_date' => '2025-01-01', 'salary' => 1500]); // solo marca quien tiene contrato vigente
 
         $this->get('/marcacion')->assertOk();
         $this->postJson('/marcacion', ['dni' => $person->dni, 'password' => 'clave123'])->assertOk();

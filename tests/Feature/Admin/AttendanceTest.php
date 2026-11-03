@@ -27,6 +27,20 @@ class AttendanceTest extends AdminTestCase
         parent::tearDown();
     }
 
+    /** Personal con un contrato permanente vigente (solo a ellos se les registra asistencia). */
+    protected function makePerson(array $overrides = []): User
+    {
+        $person = parent::makePerson($overrides);
+        Contract::create(['user_id' => $person->id, 'type' => Contract::PERMANENT, 'start_date' => '2025-01-01', 'salary' => 1500]);
+
+        return $person;
+    }
+
+    private function personWithoutContract(array $overrides = []): User
+    {
+        return parent::makePerson($overrides);
+    }
+
     private function register(User $person, string $time, array $extra = [], string $date = '2026-10-05')
     {
         return $this->postJson('/admin/attendances', array_merge([
@@ -282,7 +296,7 @@ class AttendanceTest extends AdminTestCase
 
     public function test_the_preview_warns_when_there_is_no_contract(): void
     {
-        $person = $this->makePerson();
+        $person = $this->personWithoutContract();
 
         $this->getJson('/admin/attendances/preview?' . http_build_query([
             'user_id' => $person->id, 'date' => '2026-10-05', 'time' => '08:00',
@@ -353,5 +367,76 @@ class AttendanceTest extends AdminTestCase
 
         $this->deleteJson("/admin/personnel/{$person->id}")->assertStatus(409);
         $this->deleteJson('/admin/schedules/' . Schedule::where('name', 'Mañana')->value('id'))->assertStatus(409);
+    }
+
+    // ---- Solo personal con contrato vigente y en curso ------------------------------------------------------------------
+
+    public function test_attendance_is_only_registered_for_people_with_a_current_contract(): void
+    {
+        $without = $this->personWithoutContract();
+
+        $response = $this->register($without, '09:00')->assertStatus(422)->assertJsonValidationErrors('date');
+
+        $this->assertSame("No se puede registrar la asistencia: {$without->full_name} no tiene un contrato vigente el 05/10/2026.", $response->json('errors.date.0'));
+        $this->assertDatabaseCount('attendances', 0);
+
+        $this->register($this->makePerson(), '09:00')->assertOk();
+    }
+
+    public function test_an_absence_also_needs_a_current_contract(): void
+    {
+        $this->register($this->personWithoutContract(), '09:00', ['status' => 'ausente'])->assertStatus(422)->assertJsonValidationErrors('date');
+        $this->register($this->makePerson(), '09:00', ['status' => 'ausente'])->assertOk();
+    }
+
+    public function test_an_inactive_expired_or_not_yet_started_contract_does_not_count(): void
+    {
+        $inactive = $this->personWithoutContract();
+        Contract::create(['user_id' => $inactive->id, 'type' => Contract::PERMANENT, 'start_date' => '2025-01-01', 'salary' => 1500, 'is_active' => false]);
+
+        $expired = $this->personWithoutContract();
+        Contract::create(['user_id' => $expired->id, 'type' => Contract::TEMPORARY, 'start_date' => '2026-07-01', 'end_date' => '2026-09-30', 'salary' => 1200]);
+
+        $upcoming = $this->personWithoutContract();
+        Contract::create(['user_id' => $upcoming->id, 'type' => Contract::TEMPORARY, 'start_date' => '2026-10-20', 'end_date' => '2026-12-01', 'salary' => 1200]);
+
+        foreach ([$inactive, $expired, $upcoming] as $person) {
+            $this->register($person, '09:00')->assertStatus(422)->assertJsonValidationErrors('date');
+        }
+    }
+
+    public function test_the_contract_is_checked_on_the_date_of_the_attendance_not_today(): void
+    {
+        $person = $this->personWithoutContract();
+        Contract::create(['user_id' => $person->id, 'type' => Contract::TEMPORARY, 'start_date' => '2026-09-01', 'end_date' => '2026-09-30', 'salary' => 1200]);
+
+        // Hoy no tiene contrato, pero un día de septiembre sí.
+        $this->register($person, '09:00', date: '2026-09-15')->assertOk();
+        $this->register($person, '09:00')->assertStatus(422);
+    }
+
+    public function test_an_attendance_cannot_be_edited_to_a_date_without_a_contract(): void
+    {
+        $person = $this->personWithoutContract();
+        Contract::create(['user_id' => $person->id, 'type' => Contract::TEMPORARY, 'start_date' => '2026-09-01', 'end_date' => '2026-09-30', 'salary' => 1200]);
+        $this->register($person, '09:00', date: '2026-09-15')->assertOk();
+        $attendance = Attendance::first();
+
+        $this->putJson("/admin/attendances/{$attendance->id}", ['date' => '2026-10-02', 'time' => '09:00', 'status' => 'presente'])
+            ->assertStatus(422)->assertJsonValidationErrors('date');
+
+        $this->putJson("/admin/attendances/{$attendance->id}", ['date' => '2026-09-20', 'time' => '09:00', 'status' => 'presente'])->assertOk();
+    }
+
+    public function test_the_live_check_reports_a_missing_contract(): void
+    {
+        $without = $this->personWithoutContract();
+
+        $this->postJson('/admin/attendances/check', ['user_id' => $without->id, 'date' => '2026-10-05', 'time' => '09:00'])
+            ->assertStatus(422)->assertJsonValidationErrors('date');
+
+        $this->postJson('/admin/attendances/check', ['user_id' => $this->makePerson()->id, 'date' => '2026-10-05', 'time' => '09:00'])->assertOk();
+        // Sin elegir todavía a la persona no hay nada que revisar.
+        $this->postJson('/admin/attendances/check', ['date' => '2026-10-05', 'time' => '09:00'])->assertOk();
     }
 }

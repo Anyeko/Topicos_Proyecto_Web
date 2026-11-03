@@ -49,6 +49,43 @@ class Attendance extends Model
     }
 
     /**
+     * Cómo está cada persona ese día según sus marcaciones presentes: «in» si la última fue una entrada (está trabajando),
+     * «out» si fue una salida (ya se fue) y «none» si no marcó. Las ausencias no cuentan. De aquí sale lo que muestra el
+     * dashboard (quien marcó su salida deja de estar presente). «time» es la hora de su última marcación y «since» la de su
+     * primera entrada del día.
+     *
+     * @param  array<int, int>  $userIds
+     * @return array<int, array{state: string, time: string|null, since: string|null}> indexado por persona
+     */
+    public static function presenceOn(CarbonInterface|string $date, array $userIds): array
+    {
+        $date = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+        $result = array_fill_keys(array_unique($userIds), ['state' => 'none', 'time' => null, 'since' => null]);
+
+        if ($result === []) {
+            return [];
+        }
+
+        $marks = static::query()->present()
+            ->whereDate('marked_at', $date)->whereIn('user_id', array_keys($result))
+            ->orderBy('marked_at')->orderBy('id')
+            ->get(['user_id', 'type', 'marked_at'])
+            ->groupBy('user_id');
+
+        foreach ($marks as $userId => $list) {
+            $last = $list->last();
+
+            $result[$userId] = [
+                'state' => $last->type === self::OUT ? 'out' : 'in',
+                'time' => $last->marked_at->format('H:i'),
+                'since' => ($list->firstWhere('type', self::IN) ?? $list->first())->marked_at->format('H:i'),
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
      * Tipo que le corresponde a una marcación según el orden de las marcaciones de la persona:
      * si antes hay una entrada abierta es la salida; en cualquier otro caso es una entrada.
      * Así se va alternando (entrada, salida, entrada, salida...) aunque se marque varias veces al día.

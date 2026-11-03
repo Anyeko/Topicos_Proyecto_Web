@@ -49,7 +49,7 @@ class ContractController extends Controller
                 $table,
                 'admin.contracts',
                 ['person', 'type', 'salary', 'state'],
-                fn (Contract $contract) => $this->toggleForm($contract),
+                fn (Contract $contract) => $this->mayOpen('admin.contracts.toggle') ? $this->toggleForm($contract) : '',
                 withDelete: false,
             )->make(true);
         }

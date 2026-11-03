@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\admin\Concerns;
 
+use App\Support\Permissions;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
@@ -18,6 +19,12 @@ trait RespondsToCrud
     protected function ok(string $message): JsonResponse
     {
         return response()->json(['message' => $message]);
+    }
+
+    /** ¿Puede el usuario abrir esa ruta? Los botones de un listado solo aparecen si es así (el servidor lo exige igual). */
+    protected function mayOpen(string $route): bool
+    {
+        return Permissions::allows(auth()->user(), $route);
     }
 
     protected function conflict(string $message): JsonResponse
@@ -52,6 +59,11 @@ trait RespondsToCrud
      * @param  Closure|null  $extraButtons  fn ($row): string con botones adicionales (p. ej. imágenes)
      * @param  Closure|null  $canDelete  fn ($row): bool; si es falso se muestra un botón bloqueado
      * @param  bool  $withDelete  false si el módulo no elimina registros (p. ej. los contratos se desactivan)
+     * @param  Closure|null  $canEdit  fn ($row): bool; si es falso se muestra un botón bloqueado en lugar del de editar
+     * @param  string  $deleteLockTitle  texto del botón bloqueado cuando $canDelete lo niega
+     *
+     * Los botones de editar y eliminar solo aparecen si el usuario tiene el permiso (Avance 07); el servidor lo exige
+     * de todos modos en cada ruta.
      */
     protected function withActionColumns(
         DataTableAbstract $table,
@@ -60,19 +72,32 @@ trait RespondsToCrud
         ?Closure $extraButtons = null,
         ?Closure $canDelete = null,
         bool $withDelete = true,
+        ?Closure $canEdit = null,
+        string $deleteLockTitle = 'Registro predefinido: no se puede eliminar',
     ): DataTableAbstract {
+        $user = auth()->user();
+        $mayEdit = Permissions::allows($user, $routeName . '.edit');
+        $mayDelete = $withDelete && Permissions::allows($user, $routeName . '.destroy');
+
         return $this->withDateColumns($table)
-            ->addColumn('actions', function ($row) use ($routeName, $extraButtons, $canDelete, $withDelete) {
+            ->addColumn('actions', function ($row) use ($routeName, $extraButtons, $canDelete, $canEdit, $mayEdit, $mayDelete, $deleteLockTitle) {
+                $edit = match (true) {
+                    ! $mayEdit => '',
+                    $canEdit === null || $canEdit($row) => '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $row->id . '" title="Editar">'
+                        . '<i class="bi bi-pencil"></i></button>',
+                    default => '<span class="btn-icon btn-icon-locked" title="Solo un administrador puede modificar esta cuenta">'
+                        . '<i class="bi bi-lock"></i></span>',
+                };
+
                 $delete = match (true) {
-                    ! $withDelete => '',
+                    ! $mayDelete => '',
                     $canDelete === null || $canDelete($row) => $this->deleteForm(route($routeName . '.destroy', $row->id)),
-                    default => '<span class="btn-icon btn-icon-locked" title="Registro predefinido: no se puede eliminar">'
+                    default => '<span class="btn-icon btn-icon-locked" title="' . e($deleteLockTitle) . '">'
                         . '<i class="bi bi-lock"></i></span>',
                 };
 
                 return '<div class="actions">'
-                    . '<button type="button" class="btn-icon btn-icon-edit btnEditar" data-id="' . $row->id . '" title="Editar">'
-                    . '<i class="bi bi-pencil"></i></button>'
+                    . $edit
                     . ($extraButtons ? $extraButtons($row) : '')
                     . $delete
                     . '</div>';

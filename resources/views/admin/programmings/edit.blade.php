@@ -1,7 +1,8 @@
 {{--
     Modificar programación (un día): se pueden cambiar el turno, el vehículo o el personal. Cada cambio lleva su motivo (uno
     predefinido y/o un texto) y se agrega a la lista «Cambios registrados»; al registrar, la programación pasa a «reprogramada».
-    Variables: $programming, $schedules, $vehicles, $reasons (motivos activos), $drivers y $assistantsList (personal activo).
+    Variables: $programming, $schedules, $vehicles, $reasons (motivos activos), $drivers y $assistantsList (personal activo),
+    $presence (cómo está cada persona ese día) y $preselect (la persona que ya viene elegida, si se llegó con «Cambiar»).
     El JS está en admin.programmings.partials.modify-scripts.
 --}}
 @php
@@ -9,14 +10,18 @@
         'id' => $person->id,
         'name' => $person->full_name,
         'role' => $person->id === $programming->driver_id ? 'driver' : 'assistant',
+        'presence' => $presence[$person->id] ?? null,
     ])->values();
-    $crewLabel = fn (array $member, int $index) => ($member['role'] === 'driver' ? 'Conductor' : 'Ayudante') . ' — ' . $member['name'];
+    // «🟢 Conductor — Ana Ruiz · presente»: el círculo dice si la persona está presente ese día (rojo: no marcó o ya salió).
+    $crewLabel = fn (array $member, int $index) => trim(($member['presence']['dot'] ?? '') . ' ' . ($member['role'] === 'driver' ? 'Conductor' : 'Ayudante') . ' — ' . $member['name']
+        . (isset($member['presence']['label']) ? ' · ' . $member['presence']['label'] : ''));
     $data = [
         'crew' => $crew,
-        'drivers' => $drivers->map(fn ($person) => ['id' => $person->id, 'name' => $person->full_name, 'dni' => $person->dni])->values(),
-        'assistants' => $assistantsList->map(fn ($person) => ['id' => $person->id, 'name' => $person->full_name, 'dni' => $person->dni])->values(),
+        'drivers' => $drivers->map(fn ($person) => ['id' => $person->id, 'name' => $person->full_name, 'dni' => $person->dni, 'presence' => $presence[$person->id] ?? null])->values(),
+        'assistants' => $assistantsList->map(fn ($person) => ['id' => $person->id, 'name' => $person->full_name, 'dni' => $person->dni, 'presence' => $presence[$person->id] ?? null])->values(),
         'schedule' => $programming->schedule->label,
         'vehicle' => "{$programming->vehicle->name} ({$programming->vehicle->plate})",
+        'preselect' => $preselect ?? null,
     ];
 @endphp
 {!! Form::open(['route' => ['admin.programmings.update', $programming], 'method' => 'put', 'autocomplete' => 'off', 'id' => 'modifyForm',
@@ -87,6 +92,8 @@
                 @include('admin.programmings.partials.change-reason', ['reasons' => $reasons, 'what' => 'personal'])
                 <button type="button" class="btn btn-primary btn-sm cc-add" disabled><i class="bi bi-plus-lg me-1"></i>Agregar cambio</button>
                 <div class="cc-status" hidden></div>
+                {{-- Aviso (no es un error): la persona elegida aún no marcó asistencia ese día --}}
+                <div class="cc-warning" hidden></div>
             </div>
         </div>
     </div>

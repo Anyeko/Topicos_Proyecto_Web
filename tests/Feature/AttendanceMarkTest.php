@@ -37,6 +37,9 @@ class AttendanceMarkTest extends TestCase
             'usertype_id' => UserType::where('name', UserType::DRIVER)->value('id'),
             'status' => true,
         ]);
+
+        // Solo marca quien tiene un contrato vigente y en curso.
+        Contract::create(['user_id' => $this->person->id, 'type' => Contract::PERMANENT, 'start_date' => '2026-01-01', 'salary' => 1500]);
     }
 
     protected function tearDown(): void
@@ -145,13 +148,35 @@ class AttendanceMarkTest extends TestCase
         $this->mark(['dni' => $admin->dni])->assertStatus(422);
     }
 
-    public function test_the_response_warns_when_the_person_has_no_active_contract(): void
+    public function test_someone_without_a_current_contract_cannot_mark(): void
     {
-        $this->mark()->assertOk()->assertJsonPath('warning', 'No tiene un contrato vigente. Avise a su supervisor.');
+        Contract::query()->delete();
 
-        Carbon::setTestNow('2026-10-05 12:30:00');
+        $this->mark()
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'No tiene un contrato vigente: no puede marcar asistencia. Consulte con su supervisor.')
+            ->assertJsonPath('name', 'Alejandro Pérez Marrufo');
+
+        $this->assertDatabaseCount('attendances', 0);
+
         Contract::create(['user_id' => $this->person->id, 'type' => Contract::PERMANENT, 'start_date' => '2026-01-01', 'salary' => 1500]);
-        $this->mark()->assertOk()->assertJsonPath('warning', null);
+        $this->mark()->assertOk();
+    }
+
+    public function test_an_expired_inactive_or_not_yet_started_contract_cannot_mark(): void
+    {
+        foreach ([
+            ['type' => Contract::TEMPORARY, 'start_date' => '2026-07-01', 'end_date' => '2026-09-30'],   // ya terminó
+            ['type' => Contract::TEMPORARY, 'start_date' => '2026-10-20', 'end_date' => '2026-12-01'],   // todavía no empieza
+            ['type' => Contract::PERMANENT, 'start_date' => '2026-01-01', 'is_active' => false],         // desactivado
+        ] as $contract) {
+            Contract::query()->delete();
+            Contract::create($contract + ['user_id' => $this->person->id, 'salary' => 1200]);
+
+            $this->mark()->assertStatus(403);
+        }
+
+        $this->assertDatabaseCount('attendances', 0);
     }
 
     public function test_the_response_warns_when_no_shift_covers_the_hour(): void
@@ -167,16 +192,6 @@ class AttendanceMarkTest extends TestCase
         $this->assertDatabaseHas('attendances', ['user_id' => $this->person->id, 'schedule_id' => null, 'status' => 'presente']);
     }
 
-    public function test_both_warnings_are_given_together_when_there_is_no_contract_and_no_shift(): void
-    {
-        Schedule::query()->delete();
-
-        $warning = $this->mark()->assertOk()->json('warning');
-
-        $this->assertStringContainsString('No tiene un contrato vigente.', $warning);
-        $this->assertStringContainsString('No hay un turno configurado para esta hora', $warning);
-    }
-
     public function test_a_gap_between_shifts_is_reported_too(): void
     {
         // Mañana 6-7: a las 8:00 no hay turno.
@@ -190,7 +205,7 @@ class AttendanceMarkTest extends TestCase
     {
         $this->mark()->assertOk();
 
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->administrator()->create());
 
         $row = $this->getJson(
             '/admin/attendances?draw=1&start=0&length=10&from=2026-10-05&to=2026-10-05',

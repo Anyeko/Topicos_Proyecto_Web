@@ -85,7 +85,29 @@ function cardStatus($card, kind, html) {
     $status.attr('class', 'cc-status is-' + kind).html(html).prop('hidden', false);
 }
 
+// Aviso amarillo (no es un error: no impide agregar el cambio). Solo la tarjeta de personal lo usa.
+function cardWarning($card, html) {
+    const $warning = $card.find('.cc-warning');
+
+    if (!html) {
+        $warning.prop('hidden', true).empty();
+        return;
+    }
+    $warning.html(html).prop('hidden', false);
+}
+
+// Lo que se avisa si la persona elegida no está presente ese día (el servidor ya trae el texto según el caso).
+function presenceWarning($card) {
+    const $selected = $card.find('.cc-new option:selected');
+    const presence = $selected.data('presence');
+
+    return presence && presence.warning
+        ? '<i class="bi bi-exclamation-triangle-fill"></i><span><b>' + esc($selected.data('name')) + '</b> ' + esc(presence.warning) + '.</span>'
+        : '';
+}
+
 function resetCard($card) {
+    cardWarning($card, '');
     $card.find('.cc-new, .cc-reason').val('');
     $card.find('.cc-text').val('').removeData('auto').removeClass('is-invalid');
     $card.find('.cc-add').prop('disabled', true);
@@ -102,6 +124,8 @@ function checkDraft($card) {
     const draft = draftOf($card);
     const kind = draft.kind;
     const $add = $card.find('.cc-add').prop('disabled', true);
+
+    cardWarning($card, kind === 'staff' && draft.new_id ? presenceWarning($card) : '');
 
     if (!draft.new_id || (kind === 'staff' && !draft.old_id)) {
         cardStatus($card, null);
@@ -137,6 +161,15 @@ window.modifyFormReady = function () {
     changes = [];
     renderChanges();
 
+    // Llegó con «Cambiar» de una persona: ya está elegida en «Personal actual», solo falta decir quién la reemplaza.
+    if (modifyData.preselect) {
+        const $card = $form.find('.change-card[data-kind="staff"]').addClass('is-picked');
+
+        $('#oldStaff').val(String(modifyData.preselect)).trigger('change');
+        $card[0].scrollIntoView({ block: 'nearest' });
+        setTimeout(function () { $('#newStaff').trigger('focus'); }, 150);
+    }
+
     $form.off('submit.modify').on('submit.modify', function (e) {
         e.preventDefault();
         e.stopPropagation(); // el guardado genérico del panel no sirve: los avisos van en el recuadro de arriba
@@ -167,6 +200,7 @@ $(document).on('change', '#modifyForm #oldStaff', function () {
     const $new = $('#newStaff');
 
     cardStatus($card, null);
+    cardWarning($card, '');
     $card.find('.cc-add').prop('disabled', true);
 
     if (!member) {
@@ -180,7 +214,12 @@ $(document).on('change', '#modifyForm #oldStaff', function () {
     (member.role === 'driver' ? modifyData.drivers : modifyData.assistants)
         .filter((person) => inCrew.indexOf(person.id) === -1)
         .forEach(function (person) {
-            $('<option>').val(person.id).data('name', person.name).text(person.name + ' — DNI ' + person.dni).appendTo($new);
+            const presence = person.presence;
+
+            // «🟢 Ana Ruiz — DNI 123 · presente»: el círculo dice si ya marcó asistencia ese día.
+            $('<option>').val(person.id).data('name', person.name).data('presence', presence)
+                .text((presence ? presence.dot + ' ' : '') + person.name + ' — DNI ' + person.dni + (presence ? ' · ' + presence.label : ''))
+                .appendTo($new);
         });
 
     $new.prop('disabled', false);

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Support\Permissions;
 use Carbon\CarbonInterface;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Laravel\Jetstream\HasProfilePhoto;
 use Laravel\Sanctum\HasApiTokens;
@@ -42,9 +44,13 @@ class User extends Authenticatable
         'email',
         'password',
         'usertype_id',
+        'profile_id',
         'status',
         'profile_photo_path',
     ];
+
+    /** Permisos efectivos ya calculados en esta petición (el Gate pregunta muchas veces por usuario). */
+    protected ?array $permissionCache = null;
 
     /**
      * The attributes that should be hidden for serialization.
@@ -88,6 +94,18 @@ class User extends Authenticatable
         return $this->belongsTo(UserType::class, 'usertype_id');
     }
 
+    /** Perfil de acceso (tipo de usuario) de las cuentas de sistema. Nulo en el personal y en cuentas sin permisos. */
+    public function profile(): BelongsTo
+    {
+        return $this->belongsTo(Profile::class);
+    }
+
+    /** Ajustes individuales sobre los permisos del perfil. */
+    public function permissionOverrides(): HasMany
+    {
+        return $this->hasMany(UserPermission::class);
+    }
+
     public function contracts(): HasMany
     {
         return $this->hasMany(Contract::class);
@@ -110,27 +128,87 @@ class User extends Authenticatable
         return $query->whereNotNull('usertype_id');
     }
 
+    /** Cuentas de sistema: las que usan el panel (no tienen tipo de personal). */
+    public function scopeAccounts(Builder $query): Builder
+    {
+        return $query->whereNull('usertype_id');
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', true);
     }
 
-    /** Personal con asistencia (presente) registrada ese día: el que ya está trabajando. */
-    public function scopeAttendedOn(Builder $query, CarbonInterface|string $date): Builder
+    /** ¿Tiene el perfil de administrador? Puede todo y sus permisos no se restringen. */
+    public function isAdministrator(): bool
     {
-        $date = $date instanceof CarbonInterface ? $date->toDateString() : $date;
-
-        return $query->whereHas('attendances', fn (Builder $q) => $q->present()->whereDate('marked_at', $date));
+        return $this->profile?->is_admin === true;
     }
 
-    /** Personal que se puede asignar ese día: con contrato activo que cubra la fecha y sin vacaciones aprobadas. */
-    public function scopeAvailableOn(Builder $query, CarbonInterface|string $date): Builder
+    /**
+     * Permisos efectivos: los de su perfil, más los que se le añadieron y menos los que se le quitaron. Un
+     * administrador los tiene todos.
+     *
+     * @return array<int, string>
+     */
+    public function permissionKeys(): array
     {
-        $date = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+        if ($this->permissionCache !== null) {
+            return $this->permissionCache;
+        }
 
-        return $query
-            ->whereHas('contracts', fn (Builder $q) => $q->activeOn($date))
-            ->whereDoesntHave('vacations', fn (Builder $q) => $q->approved()->whereDate('start_date', '<=', $date)->whereDate('end_date', '>=', $date));
+        if ($this->isAdministrator()) {
+            return $this->permissionCache = Permissions::all();
+        }
+
+        $keys = $this->profile?->permissionKeys() ?? [];
+
+        foreach ($this->permissionOverrides as $override) {
+            $keys = $override->granted
+                ? array_merge($keys, [$override->permission])
+                : array_diff($keys, [$override->permission]);
+        }
+
+        return $this->permissionCache = Permissions::prune(Permissions::known(array_values(array_unique($keys))));
+    }
+
+    public function hasPermission(string $key): bool
+    {
+        return in_array($key, $this->permissionKeys(), true);
+    }
+
+    /**
+     * Guarda el conjunto final de permisos como ajustes sobre su perfil: lo que el perfil ya da no se repite, lo
+     * que falta se anota como quitado y lo que sobra, como añadido. Así, si el perfil cambia después, el usuario
+     * hereda el cambio salvo en lo que se le ajustó a propósito.
+     */
+    public function setPermissions(array $final): void
+    {
+        $base = $this->profile?->permissionKeys() ?? [];
+        $final = Permissions::complete($final);
+
+        $rows = [];
+        foreach (array_diff($final, $base) as $key) {
+            $rows[] = ['permission' => $key, 'granted' => true];
+        }
+        foreach (array_diff($base, $final) as $key) {
+            $rows[] = ['permission' => $key, 'granted' => false];
+        }
+
+        DB::transaction(function () use ($rows) {
+            $this->permissionOverrides()->delete();
+            $this->permissionOverrides()->createMany($rows);
+        });
+
+        $this->flushPermissions();
+    }
+
+    /** Descarta lo calculado (tras cambiar su perfil o sus permisos). */
+    public function flushPermissions(): void
+    {
+        $this->permissionCache = null;
+        $this->unsetRelation('profile');
+        $this->unsetRelation('permissionOverrides');
     }
 
     /** Busca por DNI, nombres o apellidos; cada palabra escrita debe aparecer en alguno de los tres. */

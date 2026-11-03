@@ -1,23 +1,23 @@
 {{--
-    Detalle de una programación del dashboard (panel lateral): la asistencia de su personal y, de quien no asistió, por quién se lo
-    puede reemplazar. Variables: $programming, $crew (user, role, present, time), $canReplace, $candidates (por tipo de personal)
-    y $reasons (motivos activos). El JS está en admin.dashboard.index.
+    Detalle de una programación del dashboard (panel lateral): cómo está cada persona de la cuadrilla según su última marcación
+    del día y un botón «Cambiar» en cada una, que abre el editor de Programación con esa persona ya elegida.
+    Variables: $programming y $crew (user, role, present, state [in|out|none|null], time, since). El JS está en admin.dashboard.index.
 --}}
 @php
     $future = $programming->date->copy()->startOfDay()->gt(now()->startOfDay());
-    $absent = $crew->filter(fn ($member) => $member['present'] === false)->values();
-    $present = $crew->filter(fn ($member) => $member['present'] === true)->count();
+    $finished = $programming->isFinished();
+    // Cambiar al personal, el turno o el vehículo se hace en el editor de Programación: pide el permiso de editarla.
+    $canChange = \App\Support\Permissions::allows(auth()->user(), 'admin.programmings.edit');
+    $absent = $crew->filter(fn ($member) => $member['present'] === false)->count();
     $state = match (true) {
-        $programming->isFinished() => ['state-done', 'Finalizada'],
+        $finished => ['state-done', 'Finalizada'],
         $future => ['state-planned', 'Por iniciar'],
-        $absent->isEmpty() => ['state-done', 'Completa'],
+        $absent === 0 => ['state-done', 'Completa'],
         default => ['dd-incomplete', 'Incompleta'],
     };
     $initials = fn ($name) => mb_strtoupper(collect(explode(' ', trim($name)))->filter()->take(2)->map(fn ($word) => mb_substr($word, 0, 1))->implode(''));
 @endphp
-{!! Form::open(['route' => ['admin.dashboard.replace', $programming], 'method' => 'post', 'autocomplete' => 'off', 'id' => 'replaceForm',
-    'data-validate-url' => route('admin.programmings.validate', $programming), 'data-edit-url' => route('admin.programmings.edit', $programming)]) !!}
-<div class="drawer-fields">
+<div class="drawer-fields" id="ddRoot" data-edit-url="{{ route('admin.programmings.edit', $programming) }}">
     <div class="detail-head">
         <span class="state-pill {{ $state[0] }}">{{ $state[1] }}</span>
         <b>{{ $programming->zone->name }}</b>
@@ -30,7 +30,7 @@
         <div><dt>Vehículo</dt><dd>{{ $programming->vehicle->name }} · {{ $programming->vehicle->plate }}</dd></div>
     </dl>
 
-    {{-- Asistencia --}}
+    {{-- Asistencia: verde mientras la última marcación del día sea una entrada; rojo si no marcó o ya marcó su salida --}}
     <div class="form-section">Asistencia del personal</div>
     <ul class="dd-roster">
         @foreach ($crew as $member)
@@ -44,75 +44,40 @@
                     <small>{{ $member['role'] }} · DNI {{ $person->dni }}</small>
                 </span>
                 <span class="dd-mark">
-                    @if ($member['present'] === true)
-                        <i class="bi bi-check-circle-fill"></i> {{ $member['time'] ? 'Asistió a las ' . $member['time'] : 'Asistió' }}
-                    @elseif ($member['present'] === false)
+                    @if ($member['state'] === 'in')
+                        <i class="bi bi-check-circle-fill"></i> Entrada a las {{ $member['since'] }}
+                    @elseif ($member['state'] === 'out')
+                        <i class="bi bi-box-arrow-right"></i> Salida a las {{ $member['time'] }}
+                    @elseif ($member['state'] === 'none')
                         <i class="bi bi-x-circle-fill"></i> Sin asistencia
+                    @elseif ($finished)
+                        <i class="bi bi-check-circle-fill"></i> Asistió
                     @else
                         <i class="bi bi-hourglass-split"></i> Sin asistencias aún
                     @endif
                 </span>
+                @if (! $finished && $canChange)
+                    <button type="button" class="btn btn-ghost btn-sm dd-change" data-staff="{{ $person->id }}" title="Cambiar a {{ $person->full_name }} por otra persona">
+                        <i class="bi bi-arrow-left-right me-1"></i>Cambiar
+                    </button>
+                @endif
             </li>
         @endforeach
     </ul>
 
-    @if ($programming->isFinished())
+    @if ($finished)
         <p class="dd-note"><i class="bi bi-check-circle-fill"></i> El recorrido ya se hizo: la programación está finalizada y no se puede modificar.</p>
     @elseif ($future)
-        <p class="dd-note"><i class="bi bi-info-circle-fill"></i> Esta programación es de un día que todavía no llega, así que aún no hay asistencias. Para cambiarla con anticipación use «Cambiar turno, vehículo o personal».</p>
-    @elseif ($absent->isEmpty())
-        <p class="dd-note is-ok"><i class="bi bi-check-circle-fill"></i> Todo el personal asistió: la zona puede iniciar su recorrido.</p>
+        <p class="dd-note"><i class="bi bi-info-circle-fill"></i> Esta programación es de un día que todavía no llega, así que aún no hay asistencias. Puede cambiar al personal con anticipación con «Cambiar».</p>
+    @elseif ($absent === 0)
+        <p class="dd-note is-ok"><i class="bi bi-check-circle-fill"></i> Todo el personal está presente: la zona puede iniciar su recorrido.</p>
     @else
-        {{-- Reemplazos: solo de quien no asistió, y solo por personal que sí asistió y está libre --}}
-        <div class="form-section">Reemplazar al personal que no asistió</div>
-        <p class="dd-help">Solo se puede reemplazar a quien no registra asistencia, y únicamente por personal del mismo tipo que ya asistió hoy, tiene contrato vigente y no sale en otro recorrido.</p>
-        <div class="plan-banner" id="replaceBanner" hidden></div>
-
-        @foreach ($absent as $member)
-            @php
-                $person = $member['user'];
-                $options = $candidates[$member['role']] ?? collect();
-            @endphp
-            <div class="dd-card" data-old-id="{{ $person->id }}" data-name="{{ $person->full_name }}">
-                <div class="dd-card-head">
-                    <span class="dd-ava is-absent">{{ $initials($person->full_name) }}</span>
-                    <div>
-                        <b>{{ $person->full_name }}</b>
-                        <small>{{ $member['role'] }} · no registra asistencia</small>
-                    </div>
-                </div>
-
-                @if ($options->isEmpty())
-                    <p class="dd-none"><i class="bi bi-exclamation-triangle-fill"></i> No hay {{ mb_strtolower($member['role']) }} disponible que haya asistido hoy. Registre su asistencia en Asistencias o use «Cambiar turno, vehículo o personal».</p>
-                @else
-                    <label class="form-label">Reemplazar por</label>
-                    <select class="form-select dd-new">
-                        <option value="">Seleccione al nuevo {{ mb_strtolower($member['role']) }}</option>
-                        @foreach ($options as $option)
-                            <option value="{{ $option->id }}">{{ $option->full_name }} — DNI {{ $option->dni }}</option>
-                        @endforeach
-                    </select>
-                    <label class="form-label">Motivo predefinido</label>
-                    <select class="form-select dd-reason">
-                        <option value="">Seleccione un motivo</option>
-                        @foreach ($reasons as $reason)
-                            <option value="{{ $reason->id }}" data-description="{{ $reason->description ?: $reason->name }}">{{ $reason->name }}</option>
-                        @endforeach
-                    </select>
-                    <label class="form-label">Motivo del cambio</label>
-                    <textarea class="form-control dd-text" rows="2" maxlength="500" data-auto="Inasistencia de {{ $person->full_name }}.">Inasistencia de {{ $person->full_name }}.</textarea>
-                @endif
-            </div>
-        @endforeach
+        <p class="dd-note"><i class="bi bi-info-circle-fill"></i> Para reemplazar a quien no está, use «Cambiar» en su fila: se abre el editor con esa persona ya elegida y, en la lista del nuevo personal, un círculo verde o rojo dice quién ya marcó asistencia.</p>
     @endif
 </div>
 <div class="drawer-footer">
-    @unless ($programming->isFinished())
+    @if (! $finished && $canChange)
         <button type="button" class="btn btn-ghost me-auto" id="btnEditDay"><i class="bi bi-pencil me-1"></i>Cambiar turno, vehículo o personal</button>
-    @endunless
-    <button type="button" class="btn btn-danger" data-bs-dismiss="offcanvas"><i class="bi bi-x-lg me-1"></i>Cerrar</button>
-    @if ($canReplace && $absent->isNotEmpty())
-        <button type="submit" class="btn btn-primary" id="btnReplace" disabled><i class="bi bi-person-check me-1"></i>Registrar reemplazos</button>
     @endif
+    <button type="button" class="btn btn-danger" data-bs-dismiss="offcanvas"><i class="bi bi-x-lg me-1"></i>Cerrar</button>
 </div>
-{!! Form::close() !!}
