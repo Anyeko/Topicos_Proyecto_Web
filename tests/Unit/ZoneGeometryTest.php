@@ -112,4 +112,40 @@ class ZoneGeometryTest extends TestCase
 
         $this->assertEqualsWithDelta(0.0, ZoneGeometry::overlapRatio($l, $inTheHole), 0.001);
     }
+
+    // ---- Cercanía al borde (aviso de salida de la zona) ----------------------------------------------------------------
+
+    public function test_the_distance_to_the_edge_is_in_metres_and_is_zero_on_the_edge(): void
+    {
+        $zone = $this->box(-6.77, -6.76, -79.85, -79.84);
+
+        // 0,001° de longitud a -6,765° ≈ 110,4 m: un punto 0,001° al oeste del borde oeste está a unos 110 m.
+        $this->assertEqualsWithDelta(110.4, ZoneGeometry::distanceToEdgeMeters($zone, [-6.765, -79.851]), 1.5);
+        // Dentro, la distancia es al borde más cercano.
+        $this->assertEqualsWithDelta(110.4, ZoneGeometry::distanceToEdgeMeters($zone, [-6.765, -79.849]), 1.5);
+        $this->assertEqualsWithDelta(0.0, ZoneGeometry::distanceToEdgeMeters($zone, [-6.765, -79.85]), 0.5);
+    }
+
+    public function test_a_point_beyond_the_corner_is_measured_to_the_corner(): void
+    {
+        $zone = $this->box(-6.77, -6.76, -79.85, -79.84);
+
+        // 0,001° al norte y 0,001° al oeste de la esquina noroeste: la hipotenusa, unos 156 m.
+        $this->assertEqualsWithDelta(156.9, ZoneGeometry::distanceToEdgeMeters($zone, [-6.759, -79.851]), 2.0);
+    }
+
+    public function test_within_includes_the_inside_and_the_tolerance_band_around_the_edge(): void
+    {
+        $zone = $this->box(-6.77, -6.76, -79.85, -79.84);
+
+        $this->assertTrue(ZoneGeometry::isWithin($zone, [-6.765, -79.845]));                 // dentro
+        $this->assertFalse(ZoneGeometry::isWithin($zone, [-6.765, -79.8505]));               // 55 m afuera, sin holgura
+        $this->assertTrue(ZoneGeometry::isWithin($zone, [-6.765, -79.8504], 50.0));          // 44 m afuera: dentro de la holgura
+        $this->assertFalse(ZoneGeometry::isWithin($zone, [-6.765, -79.851], 50.0));          // 110 m afuera
+    }
+
+    public function test_the_distance_with_too_few_points_is_infinite(): void
+    {
+        $this->assertSame(INF, ZoneGeometry::distanceToEdgeMeters([[-6.7, -79.8]], [-6.7, -79.8]));
+    }
 }

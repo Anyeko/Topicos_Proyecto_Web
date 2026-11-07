@@ -126,6 +126,40 @@ class ZoneGeometry
         return $inside;
     }
 
+    /**
+     * Distancia en metros del punto [lat, lng] al borde más cercano del polígono (el perímetro, sin importar si el punto está
+     * dentro o fuera).
+     *
+     * @param  array<int, array{0: float, 1: float}>  $polygon
+     * @param  array{0: float, 1: float}  $point
+     */
+    public static function distanceToEdgeMeters(array $polygon, array $point): float
+    {
+        if (count($polygon) < 2) {
+            return INF;
+        }
+
+        $lat0 = deg2rad(array_sum(array_column($polygon, 0)) / count($polygon));
+        $plane = array_map(fn (array $p) => self::project($p, $lat0), $polygon);
+        $target = self::project($point, $lat0);
+        $best = INF;
+
+        foreach ($plane as $i => $a) {
+            $best = min($best, self::distanceToSegment($target, $a, $plane[($i + 1) % count($plane)]));
+        }
+
+        return $best;
+    }
+
+    /**
+     * ¿El punto está dentro de la zona o a lo sumo a $toleranceMeters de su borde? El perímetro se dibuja a mano y el GPS tiene su
+     * error: sin esa holgura, un camión que va por el límite de la zona se marcaría fuera a cada rato.
+     */
+    public static function isWithin(array $polygon, array $point, float $toleranceMeters = 0.0): bool
+    {
+        return self::contains($polygon, $point) || self::distanceToEdgeMeters($polygon, $point) <= $toleranceMeters;
+    }
+
     /** Convierte grados a metros alrededor de la latitud media: x hacia el este, y hacia el norte. */
     private static function toPlane(array $points): array
     {
@@ -135,6 +169,23 @@ class ZoneGeometry
             deg2rad($p[1]) * self::EARTH_RADIUS * cos($lat0),
             deg2rad($p[0]) * self::EARTH_RADIUS,
         ], $points);
+    }
+
+    /** @return array{0: float, 1: float} metros hacia el este y hacia el norte, con la misma latitud de referencia. */
+    private static function project(array $p, float $lat0): array
+    {
+        return [deg2rad($p[1]) * self::EARTH_RADIUS * cos($lat0), deg2rad($p[0]) * self::EARTH_RADIUS];
+    }
+
+    /** Distancia de un punto al segmento AB (todo en metros, en el plano). */
+    private static function distanceToSegment(array $p, array $a, array $b): float
+    {
+        $dx = $b[0] - $a[0];
+        $dy = $b[1] - $a[1];
+        $length2 = $dx * $dx + $dy * $dy;
+        $t = $length2 > 0 ? max(0.0, min(1.0, (($p[0] - $a[0]) * $dx + ($p[1] - $a[1]) * $dy) / $length2)) : 0.0;
+
+        return hypot($p[0] - ($a[0] + $t * $dx), $p[1] - ($a[1] + $t * $dy));
     }
 
     private static function areaOfBox(float $minLat, float $maxLat, float $minLng, float $maxLng): float

@@ -141,6 +141,47 @@ class TourHistoryTest extends ApiTestCase
             ->assertJsonMissingPath('data.0.zone.polygon');
     }
 
+    public function test_the_detail_says_how_much_of_the_tour_was_inside_the_zone(): void
+    {
+        $group = $this->group();   // la zona de las pruebas es un triángulo cerca de (-6.758, -79.844)
+        $tour = $this->finishedTourOf($this->programming($group, '2027-03-01'));
+        $inside = [[-6.7570, -79.8448], [-6.7575, -79.8447], [-6.7580, -79.8449]];
+        foreach ($inside as $i => [$lat, $lng]) {
+            TourPoint::create(['tour_id' => $tour->id, 'latitude' => $lat, 'longitude' => $lng, 'recorded_at' => "2027-03-01 06:00:0{$i}"]);
+        }
+        // Un punto a unos 2,7 km de la zona.
+        TourPoint::create(['tour_id' => $tour->id, 'latitude' => -6.7835, 'longitude' => -79.8466, 'recorded_at' => '2027-03-01 06:00:09']);
+
+        $this->asDriver($group->driver)->getJson("/api/v1/tours/{$tour->id}")
+            ->assertOk()->assertJsonPath('data.inside_zone_pct', 75);
+    }
+
+    public function test_a_point_a_few_metres_outside_the_edge_still_counts_as_inside(): void
+    {
+        $group = $this->group();
+        $tour = $this->finishedTourOf($this->programming($group, '2027-03-01'));
+        // El borde oeste de la zona está en la longitud -79,8450: 0,0003° (unos 33 m) al oeste está dentro de la holgura de 50 m.
+        TourPoint::create(['tour_id' => $tour->id, 'latitude' => -6.7580, 'longitude' => -79.8453, 'recorded_at' => '2027-03-01 06:00:00']);
+        // 0,0008° (unos 88 m) al oeste ya está fuera.
+        TourPoint::create(['tour_id' => $tour->id, 'latitude' => -6.7580, 'longitude' => -79.8458, 'recorded_at' => '2027-03-01 06:00:05']);
+
+        $this->asDriver($group->driver)->getJson("/api/v1/tours/{$tour->id}")
+            ->assertOk()->assertJsonPath('data.inside_zone_pct', 50);
+    }
+
+    public function test_the_percentage_is_null_without_points_or_without_a_drawn_zone(): void
+    {
+        $group = $this->group();
+        $tour = $this->finishedTourOf($this->programming($group, '2027-03-01'));
+
+        $this->asDriver($group->driver)->getJson("/api/v1/tours/{$tour->id}")->assertOk()->assertJsonPath('data.inside_zone_pct', null);
+
+        TourPoint::create(['tour_id' => $tour->id, 'latitude' => -6.7570, 'longitude' => -79.8448, 'recorded_at' => '2027-03-01 06:00:00']);
+        $group->zone->coords()->delete();
+
+        $this->asDriver($group->driver)->getJson("/api/v1/tours/{$tour->id}")->assertOk()->assertJsonPath('data.inside_zone_pct', null);
+    }
+
     public function test_the_detail_of_a_tour_in_progress_says_so(): void
     {
         [$programming, $driver] = $this->scheduledFor();

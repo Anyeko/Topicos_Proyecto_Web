@@ -778,8 +778,11 @@ return [
 
         // Sidebar items: secciones con encabezado, sin grupos desplegables. «can» muestra el ítem solo a quien tiene
         // el permiso (App\Support\Permissions); el encabezado, a quien tiene alguno de los de su sección.
-        ['header' => 'Monitoreo', 'can' => ['dashboard.view']],
+        ['header' => 'Monitoreo', 'can' => ['dashboard.view', 'tours.view', 'incidents.view']],
         ['text' => 'Dashboard', 'route' => 'admin.dashboard', 'icon' => 'bi bi-speedometer2', 'can' => 'dashboard.view'],
+        ['text' => 'Recorridos en vivo', 'route' => 'admin.tours.live', 'icon' => 'bi bi-broadcast', 'can' => 'tours.view'],
+        ['text' => 'Recorridos', 'route' => 'admin.tours.index', 'icon' => 'bi bi-signpost-2', 'can' => 'tours.view'],
+        ['text' => 'Incidencias', 'route' => 'admin.incidents.index', 'icon' => 'bi bi-exclamation-triangle', 'can' => 'incidents.view'],
         ['header' => 'Flota', 'can' => ['colors.view', 'brands.view', 'brandmodels.view', 'vehicletypes.view', 'vehicles.view']],
         ['text' => 'Colores', 'route' => 'admin.vehiclecolors.index', 'icon' => 'bi bi-palette2', 'can' => 'colors.view'],
         ['text' => 'Marcas', 'route' => 'admin.brands.index', 'icon' => 'bi bi-patch-check', 'can' => 'brands.view'],

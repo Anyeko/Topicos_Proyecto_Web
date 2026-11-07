@@ -17,6 +17,12 @@ class TourResource extends JsonResource
             'finished_at' => ApiParts::instant($this->finished_at),
             'observation' => $this->observation,
             'distance_m' => (int) $this->distance_m,
+            // Pausa en curso (null si el recorrido sigue su marcha) y total de segundos en pausa.
+            'paused_at' => ApiParts::instant($this->openPause()?->started_at),
+            'pause_reason' => $this->openPause()?->reason,
+            'paused_s' => $this->pausedSeconds(),
+            // Cuántas incidencias reportó el conductor (la app lo muestra al retomar un recorrido).
+            'incidents_count' => (int) ($this->resource->getAttribute('incidents_count') ?? $this->incidents()->count()),
         ];
     }
 }

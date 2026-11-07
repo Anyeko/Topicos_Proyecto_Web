@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources\Api;
 
+use App\Models\TourPause;
+use App\Support\ZoneCoverage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -30,6 +32,18 @@ class TourDetailResource extends JsonResource
             'observation' => $this->observation,
             'distance_m' => (int) $this->distance_m,
             'duration_s' => $this->durationSeconds() ?? 0,
+            'paused_s' => $this->pausedSeconds(),
+            'moving_s' => $this->movingSeconds(),
+            // Cuánto del recorrido se hizo dentro de la zona (null si la zona no está dibujada o no hay puntos).
+            'inside_zone_pct' => ZoneCoverage::percent($this->resource),
+            'pauses' => $this->pauses->map(fn (TourPause $pause) => [
+                'reason' => $pause->reason,
+                'reason_label' => $pause->reason_label,
+                'started_at' => ApiParts::instant($pause->started_at),
+                'ended_at' => ApiParts::instant($pause->ended_at),
+                'seconds' => $pause->seconds(),
+            ])->all(),
+            'incidents' => IncidentResource::collection($this->incidents)->resolve($request),
             'status' => $this->isFinished() ? 'completado' : 'en_curso',
             'points' => $this->points->map(fn ($point) => [
                 'latitude' => $point->latitude,

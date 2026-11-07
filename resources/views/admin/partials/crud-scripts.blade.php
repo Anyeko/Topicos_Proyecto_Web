@@ -135,9 +135,12 @@
         window.crudOpenForm = openForm;
         window.crudDrawer = drawer;
 
-        $('#btnNuevo').on('click', function () {
-            openForm(@json(route($routeName . '.create')), @json($titleNew), @json($subtitleNew ?? 'Complete los datos y guarde para registrarlo.'));
-        });
+        // Los módulos de solo consulta (recorridos, incidencias) no tienen ruta «create» ni botón de alta.
+        @if (\Illuminate\Support\Facades\Route::has($routeName . '.create'))
+            $('#btnNuevo').on('click', function () {
+                openForm(@json(route($routeName . '.create')), @json($titleNew), @json($subtitleNew ?? 'Complete los datos y guarde para registrarlo.'));
+            });
+        @endif
 
         $(document).on('click', '.btnEditar', function () {
             openForm(editUrl.replace('__ID__', $(this).data('id')), @json($titleEdit), 'Modifique lo necesario y guarde los cambios.');
