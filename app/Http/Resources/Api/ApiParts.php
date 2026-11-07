@@ -18,12 +18,23 @@ final class ApiParts
         return $at?->toIso8601String();
     }
 
-    /** @return array{id: int, name: string, place: string|null} */
-    public static function zone(Zone $zone): array
+    /**
+     * La zona. Con $polygon trae además su perímetro (lista de [latitud, longitud]) para dibujarla en el mapa de la app; en los
+     * listados no se pide para no hacerlos pesados. Necesita cargadas las coordenadas (`zone.coords`) para no consultarlas una a una.
+     *
+     * @return array{id: int, name: string, place: string|null, polygon?: array<int, array{0: float, 1: float}>}
+     */
+    public static function zone(Zone $zone, bool $polygon = false): array
     {
         $place = collect([$zone->district?->name, $zone->province?->name])->filter()->implode(' · ');
 
-        return ['id' => $zone->id, 'name' => $zone->name, 'place' => $place !== '' ? $place : null];
+        $data = ['id' => $zone->id, 'name' => $zone->name, 'place' => $place !== '' ? $place : null];
+
+        if ($polygon) {
+            $data['polygon'] = $zone->points();
+        }
+
+        return $data;
     }
 
     /** @return array{id: int, name: string, plate: string} */

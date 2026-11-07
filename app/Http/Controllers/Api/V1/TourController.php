@@ -62,7 +62,7 @@ class TourController extends Controller
     public function show(Request $request, int $id): JsonResponse
     {
         $tour = $this->ownTour($request, $id)->load([
-            'programming.zone.district', 'programming.zone.province', 'programming.schedule', 'programming.vehicle',
+            'programming.zone.district', 'programming.zone.province', 'programming.zone.coords', 'programming.schedule', 'programming.vehicle',
             'programming.driver', 'programming.assistants', 'points',
         ]);
 

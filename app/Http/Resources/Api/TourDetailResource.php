@@ -7,7 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Detalle de un recorrido: la programación a la que pertenece (con su personal) y todos los puntos de la ruta en el orden en
- * que se capturaron. Necesita cargados la programación (zona, vehículo, turno, conductor, ayudantes) y los puntos.
+ * que se capturaron. Necesita cargados la programación (zona con sus coordenadas, vehículo, turno, conductor, ayudantes) y los puntos.
  *
  * @mixin \App\Models\Tour
  */
@@ -23,7 +23,7 @@ class TourDetailResource extends JsonResource
             'date' => $programming->date->toDateString(),
             'started_at' => ApiParts::instant($this->started_at),
             'finished_at' => ApiParts::instant($this->finished_at),
-            'zone' => ApiParts::zone($programming->zone),
+            'zone' => ApiParts::zone($programming->zone, true),
             'vehicle' => ApiParts::vehicle($programming->vehicle),
             'schedule' => ApiParts::schedule($programming->schedule),
             'crew' => ApiParts::crew($programming, $request->user()?->id),
