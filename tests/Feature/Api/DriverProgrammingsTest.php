@@ -51,6 +51,35 @@ class DriverProgrammingsTest extends ApiTestCase
             ->assertJsonPath('data.tour', null);
     }
 
+    public function test_today_includes_the_zone_outline_but_the_list_does_not(): void
+    {
+        [$programming, $driver] = $this->scheduledFor();
+        $programming->zone->coords()->delete(); // la fábrica ya dibuja un perímetro; aquí se usa uno conocido
+        $programming->zone->coords()->createMany([
+            ['latitude' => -6.7800, 'longitude' => -79.8500, 'position' => 2],
+            ['latitude' => -6.7800, 'longitude' => -79.8400, 'position' => 1],
+            ['latitude' => -6.7900, 'longitude' => -79.8450, 'position' => 3],
+        ]);
+
+        // Hoy trae el perímetro (en el orden de su dibujo) para marcar la zona en el mapa del recorrido.
+        $this->asDriver($driver)->getJson(self::TODAY)
+            ->assertOk()
+            ->assertJsonPath('data.zone.polygon', [[-6.78, -79.84], [-6.78, -79.85], [-6.79, -79.845]]);
+
+        // El listado de próximas programaciones no lo necesita y no lo carga.
+        $this->asDriver($driver)->getJson('/api/v1/programmings')
+            ->assertOk()
+            ->assertJsonMissingPath('data.0.zone.polygon');
+    }
+
+    public function test_a_zone_without_drawn_outline_has_an_empty_polygon(): void
+    {
+        [$programming, $driver] = $this->scheduledFor();
+        $programming->zone->coords()->delete();
+
+        $this->asDriver($driver)->getJson(self::TODAY)->assertOk()->assertJsonPath('data.zone.polygon', []);
+    }
+
     public function test_it_cannot_start_while_someone_has_not_marked_attendance(): void
     {
         [$programming, $driver] = $this->scheduledFor();

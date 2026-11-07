@@ -14,8 +14,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
  */
 class ProgrammingResource extends JsonResource
 {
-    /** @param  array<int, array{state: string, time: string|null}>|null  $presence */
-    public function __construct($resource, private readonly ?array $presence = null)
+    /**
+     * @param  array<int, array{state: string, time: string|null}>|null  $presence
+     * @param  bool  $withPolygon  Incluye el perímetro de la zona (necesita `zone.coords` cargado); solo la programación de hoy lo pide.
+     */
+    public function __construct($resource, private readonly ?array $presence = null, private readonly bool $withPolygon = false)
     {
         parent::__construct($resource);
     }
@@ -28,7 +31,7 @@ class ProgrammingResource extends JsonResource
             'id' => $this->id,
             'date' => $this->date->toDateString(),
             'status' => $this->status,
-            'zone' => ApiParts::zone($this->zone),
+            'zone' => ApiParts::zone($this->zone, $this->withPolygon),
             'vehicle' => ApiParts::vehicle($this->vehicle),
             'schedule' => ApiParts::schedule($this->schedule),
             'crew' => ApiParts::crew($this->resource, $request->user()?->id, $this->presence ?? []),

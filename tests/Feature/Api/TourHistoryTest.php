@@ -120,6 +120,27 @@ class TourHistoryTest extends ApiTestCase
         $this->assertEquals(7.5, $response->json('data.points.0.speed'));
     }
 
+    public function test_the_detail_includes_the_zone_outline_to_draw_it_on_the_map(): void
+    {
+        $group = $this->group();
+        $group->zone->coords()->delete(); // la fábrica ya dibuja un perímetro; aquí se usa uno conocido
+        $group->zone->coords()->createMany([
+            ['latitude' => -6.7800, 'longitude' => -79.8500, 'position' => 1],
+            ['latitude' => -6.7800, 'longitude' => -79.8400, 'position' => 2],
+            ['latitude' => -6.7900, 'longitude' => -79.8450, 'position' => 3],
+        ]);
+        $tour = $this->finishedTourOf($this->programming($group, '2027-03-01'));
+
+        // El perímetro sale en el orden en que se dibujó y el listado (que no lo necesita) no lo trae.
+        $this->asDriver($group->driver)->getJson("/api/v1/tours/{$tour->id}")
+            ->assertOk()
+            ->assertJsonPath('data.zone.polygon', [[-6.78, -79.85], [-6.78, -79.84], [-6.79, -79.845]]);
+
+        $this->asDriver($group->driver)->getJson('/api/v1/tours?month=2027-03')
+            ->assertOk()
+            ->assertJsonMissingPath('data.0.zone.polygon');
+    }
+
     public function test_the_detail_of_a_tour_in_progress_says_so(): void
     {
         [$programming, $driver] = $this->scheduledFor();

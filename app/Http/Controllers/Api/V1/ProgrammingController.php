@@ -21,6 +21,9 @@ class ProgrammingController extends Controller
     /** Todo lo que necesita ProgrammingResource. */
     private const WITH = ['zone.district', 'zone.province', 'schedule', 'vehicle', 'driver', 'assistants', 'tour'];
 
+    /** Lo mismo más el perímetro de la zona: solo la programación de hoy lo entrega (la app lo dibuja en el mapa del recorrido). */
+    private const WITH_POLYGON = [...self::WITH, 'zone.coords'];
+
     /** Las programaciones pendientes del conductor desde hoy en adelante (la de hoy incluida), de la más próxima a la más lejana. */
     public function index(Request $request): JsonResponse
     {
@@ -47,18 +50,18 @@ class ProgrammingController extends Controller
     {
         $user = $request->user();
 
-        $programming = Tour::inProgress()->where('driver_id', $user->id)->latest('started_at')->first()?->programming()->with(self::WITH)->first()
+        $programming = Tour::inProgress()->where('driver_id', $user->id)->latest('started_at')->first()?->programming()->with(self::WITH_POLYGON)->first()
             ?? Programming::query()
                 ->where('driver_id', $user->id)
                 ->whereDate('date', now()->toDateString())
-                ->with(self::WITH)
+                ->with(self::WITH_POLYGON)
                 // Si hubiera más de una, primero la que todavía no se finalizó.
                 ->orderByRaw('CASE WHEN status = ? THEN 1 ELSE 0 END', [Programming::FINISHED])
                 ->orderBy('schedule_id')->orderBy('id')
                 ->first();
 
         return response()->json([
-            'data' => $programming ? $this->resource($programming, now()->toDateString())->resolve($request) : null,
+            'data' => $programming ? $this->resource($programming, now()->toDateString(), polygon: true)->resolve($request) : null,
         ]);
     }
 
@@ -100,11 +103,12 @@ class ProgrammingController extends Controller
     }
 
     /** La asistencia solo se consulta para la programación de hoy; en las demás todos figuran sin asistencia. */
-    private function resource(Programming $programming, string $today): ProgrammingResource
+    private function resource(Programming $programming, string $today, bool $polygon = false): ProgrammingResource
     {
         return new ProgrammingResource(
             $programming,
             $programming->date->toDateString() <= $today ? TourRules::presence($programming) : null,
+            $polygon,
         );
     }
 }
