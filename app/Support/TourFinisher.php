@@ -22,6 +22,10 @@ class TourFinisher
             // Antes de medir: los saltos sueltos del GPS (una primera lectura de otro lugar, por ejemplo) no son parte de la ruta.
             RouteMetrics::removeGlitches($tour);
 
+            // Si el recorrido terminó en pausa (el conductor olvidó reanudar, o lo cierra el panel), la pausa termina con él.
+            $tour->pauses()->whereNull('ended_at')->update(['ended_at' => $now]);
+            $tour->unsetRelation('pauses');
+
             $tour->update([
                 'finished_at' => $now,
                 'observation' => $observation,

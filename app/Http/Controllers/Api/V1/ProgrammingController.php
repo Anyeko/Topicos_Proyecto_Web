@@ -19,7 +19,7 @@ class ProgrammingController extends Controller
     use RefusesRequests;
 
     /** Todo lo que necesita ProgrammingResource. */
-    private const WITH = ['zone.district', 'zone.province', 'schedule', 'vehicle', 'driver', 'assistants', 'tour'];
+    private const WITH = ['zone.district', 'zone.province', 'schedule', 'vehicle', 'driver', 'assistants', 'tour.pauses'];
 
     /** Lo mismo más el perímetro de la zona: solo la programación de hoy lo entrega (la app lo dibuja en el mapa del recorrido). */
     private const WITH_POLYGON = [...self::WITH, 'zone.coords'];

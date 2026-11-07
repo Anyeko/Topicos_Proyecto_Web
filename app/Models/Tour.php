@@ -32,6 +32,55 @@ class Tour extends Model
         return $this->hasMany(TourPoint::class)->orderBy('recorded_at')->orderBy('id');
     }
 
+    public function incidents(): HasMany
+    {
+        return $this->hasMany(Incident::class)->orderBy('reported_at')->orderBy('id');
+    }
+
+    public function pauses(): HasMany
+    {
+        return $this->hasMany(TourPause::class)->orderBy('started_at')->orderBy('id');
+    }
+
+    /** La pausa en curso, si el conductor tiene el recorrido en pausa. */
+    public function openPause(): ?TourPause
+    {
+        return $this->pauses->first(fn (TourPause $pause) => $pause->isOpen());
+    }
+
+    public function isPaused(): bool
+    {
+        return $this->openPause() !== null;
+    }
+
+    /** Segundos en pausa (cerradas y, si hay una abierta, lo que lleva). */
+    public function pausedSeconds(): int
+    {
+        return (int) $this->pauses->sum(fn (TourPause $pause) => $pause->seconds());
+    }
+
+    /** Segundos en movimiento: el tiempo del recorrido sin las pausas (hasta ahora si sigue en curso). */
+    public function movingSeconds(): int
+    {
+        $total = ($this->finished_at ?? now())->getTimestamp() - $this->started_at->getTimestamp();
+
+        return max(0, $total - $this->pausedSeconds());
+    }
+
+    public const STATE_RUNNING = 'running';
+    public const STATE_PAUSED = 'paused';
+    public const STATE_FINISHED = 'finished';
+
+    /** Cómo está el recorrido ahora: en marcha, en pausa o finalizado. */
+    public function state(): string
+    {
+        return match (true) {
+            $this->isFinished() => self::STATE_FINISHED,
+            $this->isPaused() => self::STATE_PAUSED,
+            default => self::STATE_RUNNING,
+        };
+    }
+
     /** Los que se iniciaron y todavía no se finalizaron. */
     public function scopeInProgress(Builder $query): Builder
     {

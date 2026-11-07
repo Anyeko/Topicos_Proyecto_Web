@@ -375,11 +375,19 @@ final class Permissions
         return [
             'monitoring' => [
                 'label' => 'Monitoreo', 'icon' => 'bi-speedometer2',
-                'description' => 'Tablero del día: asistencia del personal y zonas listas para iniciar.',
+                'description' => 'Tablero del día, recorridos de los conductores (en vivo y su historial con la ruta) e incidencias que reportan.',
                 'resources' => [
                     'dashboard' => [
                         'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'actions' => ['view'],
                         'also' => ['view' => ['admin.dashboard', 'admin.dashboard.data', 'admin.dashboard.show']],
+                    ],
+                    'tours' => [
+                        'label' => 'Recorridos', 'icon' => 'bi-signpost-2', 'prefix' => 'admin.tours', 'actions' => ['view'],
+                        'also' => ['view' => ['admin.tours.live', 'admin.tours.live.data', 'admin.tours.track']],
+                    ],
+                    'incidents' => [
+                        'label' => 'Incidencias', 'icon' => 'bi-exclamation-triangle', 'prefix' => 'admin.incidents', 'actions' => ['view'],
+                        'also' => ['view' => ['admin.incidents.photo']],
                     ],
                 ],
             ],

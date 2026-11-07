@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DriverController;
+use App\Http\Controllers\Api\V1\IncidentController;
 use App\Http\Controllers\Api\V1\MobileAuthController;
 use App\Http\Controllers\Api\V1\ProgrammingController;
 use App\Http\Controllers\Api\V1\RouteController;
@@ -31,6 +32,9 @@ Route::prefix('v1')->group(function () {
         Route::get('tours/{id}', [TourController::class, 'show'])->whereNumber('id');
         Route::post('tours/{id}/points', [TourController::class, 'points'])->whereNumber('id');
         Route::post('tours/{id}/finish', [TourController::class, 'finish'])->whereNumber('id');
+        Route::post('tours/{id}/pause', [TourController::class, 'pause'])->whereNumber('id');
+        Route::post('tours/{id}/resume', [TourController::class, 'resume'])->whereNumber('id');
+        Route::post('tours/{id}/incidents', [IncidentController::class, 'store'])->whereNumber('id');
     });
 });
 

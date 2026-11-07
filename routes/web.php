@@ -9,11 +9,13 @@ use App\Http\Controllers\admin\ChangeReasonController;
 use App\Http\Controllers\admin\ContractController;
 use App\Http\Controllers\admin\DashboardController;
 use App\Http\Controllers\admin\HolidayController;
+use App\Http\Controllers\admin\IncidentController;
 use App\Http\Controllers\admin\PersonnelController;
 use App\Http\Controllers\admin\ProfileController;
 use App\Http\Controllers\admin\ProgrammingController;
 use App\Http\Controllers\admin\ScheduleController;
 use App\Http\Controllers\admin\StaffGroupController;
+use App\Http\Controllers\admin\TourController;
 use App\Http\Controllers\admin\UserController;
 use App\Http\Controllers\admin\UserTypeController;
 use App\Http\Controllers\admin\VehicleColorController;
@@ -110,6 +112,17 @@ Route::middleware([
             Route::get('dashboard/data', 'data')->name('dashboard.data'); // antes de {programming}: «data» no es una programación
             Route::get('dashboard/{programming}', 'show')->name('dashboard.show');
         });
+
+        // Recorridos de los conductores: en vivo, historial con la ruta y las incidencias que reportan desde la app.
+        Route::controller(TourController::class)->group(function () {
+            Route::get('tours/live', 'live')->name('tours.live'); // antes de {tour}: «live» no es un recorrido
+            Route::get('tours/live/data', 'liveData')->name('tours.live.data');
+            Route::get('tours/{tour}/track', 'track')->name('tours.track')->whereNumber('tour');
+            Route::get('tours/{tour}', 'show')->name('tours.show')->whereNumber('tour');
+            Route::get('tours', 'index')->name('tours.index');
+        });
+        Route::get('incidents/{incident}/photo', [IncidentController::class, 'photo'])->name('incidents.photo')->whereNumber('incident');
+        Route::get('incidents', [IncidentController::class, 'index'])->name('incidents.index');
 
         Route::controller(ProgrammingController::class)->group(function () {
             Route::get('programmings/mass', 'massCreate')->name('programmings.mass');

@@ -8,6 +8,7 @@ use App\Http\Resources\Api\TourDetailResource;
 use App\Http\Resources\Api\TourResource;
 use App\Http\Resources\Api\TourSummaryResource;
 use App\Models\Tour;
+use App\Models\TourPause;
 use App\Models\TourPoint;
 use App\Models\User;
 use App\Support\TourFinisher;
@@ -15,6 +16,8 @@ use App\Support\TourRules;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /** Recorridos del conductor: ruta en vivo, finalización, historial y detalle. */
 class TourController extends Controller
@@ -63,7 +66,7 @@ class TourController extends Controller
     {
         $tour = $this->ownTour($request, $id)->load([
             'programming.zone.district', 'programming.zone.province', 'programming.zone.coords', 'programming.schedule', 'programming.vehicle',
-            'programming.driver', 'programming.assistants', 'points',
+            'programming.driver', 'programming.assistants', 'points', 'pauses', 'incidents',
         ]);
 
         return response()->json(['data' => (new TourDetailResource($tour))->resolve($request)]);
@@ -106,6 +109,53 @@ class TourController extends Controller
         ], $data['points']);
 
         return response()->json(['stored' => TourPoint::insertOrIgnore($rows)], 201);
+    }
+
+    /**
+     * Pone el recorrido en pausa (almuerzo, avería...): la app deja de registrar la ruta y ese tiempo no cuenta como movimiento.
+     * Si ya estaba en pausa devuelve la misma (la app puede reintentar sin abrir otra).
+     */
+    public function pause(Request $request, int $id): JsonResponse
+    {
+        $this->ownTour($request, $id);
+
+        $data = $request->validate(['reason' => ['required', Rule::in(array_keys(TourPause::REASONS))]], [], ['reason' => 'motivo']);
+
+        $created = false;
+
+        // Con la fila bloqueada, dos solicitudes a la vez no abren dos pausas.
+        $tour = DB::transaction(function () use ($id, $data, &$created) {
+            $tour = Tour::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            $this->refuseIf($tour->isFinished(), 'El recorrido ya fue finalizado.');
+
+            if (! $tour->pauses()->whereNull('ended_at')->exists()) {
+                $tour->pauses()->create(['reason' => $data['reason'], 'started_at' => now()]);
+                $created = true;
+            }
+
+            return $tour;
+        });
+
+        return response()->json(['data' => (new TourResource($tour->refresh()))->resolve($request)], $created ? 201 : 200);
+    }
+
+    /** Reanuda el recorrido. Si no estaba en pausa no pasa nada y devuelve el recorrido tal cual (la app puede reintentar). */
+    public function resume(Request $request, int $id): JsonResponse
+    {
+        $this->ownTour($request, $id);
+
+        $tour = DB::transaction(function () use ($id) {
+            $tour = Tour::whereKey($id)->lockForUpdate()->firstOrFail();
+
+            $this->refuseIf($tour->isFinished(), 'El recorrido ya fue finalizado.');
+
+            $tour->pauses()->whereNull('ended_at')->update(['ended_at' => now()]);
+
+            return $tour;
+        });
+
+        return response()->json(['data' => (new TourResource($tour->refresh()))->resolve($request)]);
     }
 
     /** Finaliza el recorrido con su observación y deja la programación como finalizada. */
