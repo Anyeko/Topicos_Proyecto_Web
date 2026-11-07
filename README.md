@@ -41,6 +41,32 @@ Stack: Laravel 12 · Jetstream · AdminLTE 4 (Bootstrap 5) · Yajra DataTables �
 
 5. Levantar el servidor (`php artisan serve`) e ingresar a `http://localhost:8000/admin`.
 
+### API para la aplicación móvil del conductor
+
+La API versionada está disponible bajo `/api/v1` y usa tokens Bearer de Sanctum. Sus endpoints principales son:
+
+```text
+POST /api/v1/auth/login
+GET  /api/v1/driver/programming
+GET  /api/v1/driver/programming/today
+GET  /api/v1/programming/{programming}/attendance
+POST /api/v1/programming/{programming}/route/start
+POST /api/v1/routes/{route}/points
+POST /api/v1/routes/{route}/finish
+GET  /api/v1/routes
+GET  /api/v1/routes/{route}
+```
+
+La conexión no se configura con una URL dentro del backend: la app móvil consume la URL pública de este mismo Laravel. En Flutter se define con `--dart-define=API_BASE_URL=...`; ver el README de `Aplicacion_movil`. Para el servidor, `APP_URL` del `.env` debe contener el dominio público de Laravel y la base de datos debe estar configurada en ese mismo `.env`.
+
+Después de desplegar los cambios, ejecutar:
+
+```bash
+php artisan migrate --force
+php artisan config:cache
+php artisan route:cache
+```
+
 En el entorno `local` el seeder también carga datos de ejemplo (personal y vehículos ficticios).
 
 ### Logos e imágenes institucionales
