@@ -20,10 +20,23 @@
                 : { data: column, name: column, className: columnClass(column) };
         });
 
-        const ajax = { url: @json(route($routeName . '.index')) };
-        @isset($ajaxData)
-            ajax.data = {!! $ajaxData !!};
-        @endisset
+        // DataTables manda por cada columna ~200 caracteres de parámetros: con 9 o más columnas la dirección pasa de 2048
+        // caracteres y IIS la rechaza con 404 (DataTables lo muestra como «Ajax error»). Por eso los datos van en el cuerpo de un
+        // POST que Laravel trata como GET (`_method=GET`): llega al mismo `index`, con los mismos permisos, y no hay límite de
+        // dirección. Al ser una lectura, Laravel no pide token CSRF.
+        const extraData = @isset($ajaxData) {!! $ajaxData !!} @else null @endisset;
+        const ajax = {
+            url: @json(route($routeName . '.index')),
+            type: 'POST',
+            data: function (d) {
+                if (extraData) {
+                    const changed = extraData.call(this, d);
+                    if (changed) { d = changed; }
+                }
+                d._method = 'GET';
+                return d;
+            }
+        };
 
         const table = $('#DataTable').DataTable(Object.assign({
             processing: true,
