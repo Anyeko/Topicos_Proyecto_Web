@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Collection;
 
 /**
@@ -59,6 +60,12 @@ class Programming extends Model
     {
         return $this->belongsToMany(User::class, 'programmingassistants', 'programming_id', 'user_id')
             ->withPivot('position')->orderByPivot('position');
+    }
+
+    /** El recorrido que el conductor hizo (o está haciendo) con la app móvil; no hay hasta que lo inicia. */
+    public function tour(): HasOne
+    {
+        return $this->hasOne(Tour::class);
     }
 
     public function changes(): HasMany

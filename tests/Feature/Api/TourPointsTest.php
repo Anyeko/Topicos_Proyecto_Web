@@ -1,0 +1,137 @@
+<?php
+
+namespace Tests\Feature\Api;
+
+use App\Models\Programming;
+use App\Models\Tour;
+use App\Models\TourPoint;
+use App\Models\User;
+
+class TourPointsTest extends ApiTestCase
+{
+    /** @return array{0: Tour, 1: User} un recorrido en curso y su conductor */
+    private function runningTour(): array
+    {
+        [$programming, $driver] = $this->scheduledFor();
+        $this->attend($programming);
+
+        return [$this->tourOf($programming), $driver];
+    }
+
+    private function point(int $second = 0, array $overrides = []): array
+    {
+        return array_merge([
+            'latitude' => -6.7835,
+            'longitude' => -79.8466,
+            'accuracy' => 5.5,
+            'speed' => 8.25,
+            'recorded_at' => sprintf('2027-03-01T11:00:%02d.250Z', $second),
+        ], $overrides);
+    }
+
+    private function send(Tour $tour, array $points)
+    {
+        return $this->postJson("/api/v1/tours/{$tour->id}/points", ['points' => $points]);
+    }
+
+    public function test_the_app_sends_a_batch_of_points(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+
+        $this->asDriver($driver);
+        $this->send($tour, [$this->point(0), $this->point(5), $this->point(10, ['accuracy' => null, 'speed' => null])])
+            ->assertCreated()->assertExactJson(['stored' => 3]);
+
+        $this->assertSame(3, TourPoint::where('tour_id', $tour->id)->count());
+
+        $first = $tour->points()->first();
+        $this->assertEqualsWithDelta(-6.7835, $first->latitude, 0.0000001);
+        $this->assertEqualsWithDelta(-79.8466, $first->longitude, 0.0000001);
+        $this->assertEqualsWithDelta(5.5, $first->accuracy, 0.0001);
+        $this->assertEqualsWithDelta(8.25, $first->speed, 0.0001);
+        // 11:00:00.250 UTC = 06:00:00.250 en Lima, con sus milisegundos.
+        $this->assertSame('2027-03-01 06:00:00.250', $first->recorded_at->format('Y-m-d H:i:s.v'));
+        $this->assertNull($tour->points()->get()->last()->accuracy);
+    }
+
+    public function test_retried_points_are_not_stored_twice(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        $this->send($tour, [$this->point(0), $this->point(5)])->assertCreated()->assertJson(['stored' => 2]);
+        // La app reenvía el lote anterior junto con puntos nuevos.
+        $this->send($tour, [$this->point(0), $this->point(5), $this->point(10)])->assertCreated()->assertJson(['stored' => 1]);
+        // Y un punto repetido dentro del mismo lote.
+        $this->send($tour, [$this->point(15), $this->point(15)])->assertCreated()->assertJson(['stored' => 1]);
+
+        $this->assertSame(4, TourPoint::count());
+    }
+
+    public function test_points_with_the_same_time_are_kept_apart_per_tour(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        [$otherProgramming, $otherDriver] = $this->scheduledFor(self::MONDAY, ['driver_id' => $this->driver()->id]);
+        $otherTour = $this->tourOf($otherProgramming);
+
+        $this->asDriver($driver);
+        $this->send($tour, [$this->point(0)])->assertCreated();
+        $this->asDriver($otherDriver);
+        $this->send($otherTour, [$this->point(0)])->assertCreated()->assertJson(['stored' => 1]);
+
+        $this->assertSame(2, TourPoint::count());
+    }
+
+    public function test_a_batch_is_validated(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        $this->postJson("/api/v1/tours/{$tour->id}/points", [])->assertStatus(422)->assertJsonValidationErrors('points');
+        $this->send($tour, [])->assertStatus(422)->assertJsonValidationErrors('points');
+        $this->send($tour, [$this->point(0, ['latitude' => 91])])->assertStatus(422)->assertJsonValidationErrors('points.0.latitude');
+        $this->send($tour, [$this->point(0, ['longitude' => -181])])->assertStatus(422)->assertJsonValidationErrors('points.0.longitude');
+        $this->send($tour, [$this->point(0, ['latitude' => 'abc'])])->assertStatus(422)->assertJsonValidationErrors('points.0.latitude');
+        $this->send($tour, [$this->point(0, ['recorded_at' => null])])->assertStatus(422)->assertJsonValidationErrors('points.0.recorded_at');
+        $this->send($tour, [$this->point(0, ['speed' => -1])])->assertStatus(422)->assertJsonValidationErrors('points.0.speed');
+
+        $this->assertSame(0, TourPoint::count());
+    }
+
+    public function test_a_batch_has_at_most_200_points(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        $points = fn (int $count) => array_map(
+            fn (int $i) => $this->point(0, ['recorded_at' => now()->subSeconds($i)->utc()->format('Y-m-d\TH:i:s\Z')]),
+            range(1, $count),
+        );
+
+        $this->send($tour, $points(201))->assertStatus(422)->assertJsonValidationErrors('points');
+        $this->send($tour, $points(200))->assertCreated()->assertJson(['stored' => 200]);
+    }
+
+    public function test_points_are_refused_after_the_tour_is_finished(): void
+    {
+        [$programming, $driver] = $this->scheduledFor();
+        $this->attend($programming);
+        $tour = $this->finishedTourOf($programming);
+
+        $this->asDriver($driver);
+        $this->send($tour, [$this->point(0)])->assertStatus(422)->assertJsonPath('message', 'El recorrido ya fue finalizado.');
+        $this->assertSame(0, TourPoint::count());
+    }
+
+    public function test_the_tour_of_another_driver_answers_as_if_it_did_not_exist(): void
+    {
+        [$tour] = $this->runningTour();
+
+        $this->asDriver($this->driver());
+        $this->send($tour, [$this->point(0)])->assertNotFound()->assertJsonPath('message', 'No se encontró lo que busca.');
+        $this->postJson('/api/v1/tours/999999/points', ['points' => [$this->point(0)]])->assertNotFound();
+
+        $this->assertSame(0, TourPoint::count());
+        $this->assertSame(Programming::SCHEDULED, $tour->programming->fresh()->status);
+    }
+}

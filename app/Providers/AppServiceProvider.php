@@ -3,8 +3,12 @@
 namespace App\Providers;
 
 use App\Support\Permissions;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -27,5 +31,10 @@ class AppServiceProvider extends ServiceProvider
 
         // @routecan('admin.brands.create') ... @endroutecan: muestra el contenido solo si el usuario puede abrir esa ruta.
         Blade::if('routecan', fn (string $route) => Permissions::allows(auth()->user(), $route));
+
+        // Ingreso de la app móvil: 5 intentos por minuto por correo y dirección, como el ingreso del panel.
+        RateLimiter::for('driver-login', fn (Request $request) => Limit::perMinute(5)
+            ->by(Str::lower((string) $request->input('email')) . '|' . $request->ip())
+            ->response(fn () => response()->json(['message' => 'Demasiados intentos. Espere un minuto e intente de nuevo.'], 429)));
     }
 }

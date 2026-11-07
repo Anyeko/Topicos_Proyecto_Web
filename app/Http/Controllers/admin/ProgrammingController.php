@@ -17,6 +17,7 @@ use App\Models\Vehicle;
 use App\Models\Zone;
 use App\Support\ProgrammingChanger;
 use App\Support\ProgrammingPlanner;
+use App\Support\TourFinisher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -102,6 +103,10 @@ class ProgrammingController extends Controller
     {
         if ($programming->isFinished()) {
             return $this->conflict('Una programación finalizada ya no se puede modificar.');
+        }
+
+        if ($programming->tour()->exists()) {
+            return $this->conflict(ProgrammingChanger::TOUR_STARTED);
         }
 
         $programming->load(['staffGroup', 'zone', 'schedule', 'vehicle', 'driver', 'assistants']);
@@ -230,6 +235,10 @@ class ProgrammingController extends Controller
             return $this->conflict('Una programación finalizada no se puede eliminar.');
         }
 
+        if ($programming->tour()->exists()) {
+            return $this->conflict('El conductor ya inició el recorrido de esta programación: ya no se puede eliminar.');
+        }
+
         $programming->delete();
 
         return $this->ok('Programación eliminada');
@@ -260,8 +269,15 @@ class ProgrammingController extends Controller
                 . 'Regístrela en Asistencias o reemplace al personal con «Modificar».');
         }
 
-        $programming->update(['status' => Programming::FINISHED, 'finished_at' => now()]);
-        $programming->logChange(ProgrammingChange::FINISHED);
+        // Si el conductor tiene el recorrido en curso en la app (por ejemplo, perdió el teléfono), se cierra junto con la programación.
+        $tour = $programming->tour()->inProgress()->first();
+
+        if ($tour) {
+            TourFinisher::finish($tour, 'Recorrido cerrado desde el panel al finalizar la programación.');
+        } else {
+            $programming->update(['status' => Programming::FINISHED, 'finished_at' => now()]);
+            $programming->logChange(ProgrammingChange::FINISHED);
+        }
 
         return $this->ok('Programación finalizada');
     }

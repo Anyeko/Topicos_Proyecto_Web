@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\DB;
  */
 class ProgrammingChanger
 {
+    /** Motivo por el que no se toca una programación cuyo recorrido ya inició el conductor desde la app. */
+    public const TOUR_STARTED = 'El conductor ya inició el recorrido de esta programación: ya no se puede modificar.';
+
     private readonly ProgrammingPlanner $planner;
 
     /** @var array<int, ChangeReason|null> */
@@ -42,6 +45,11 @@ class ProgrammingChanger
     public function build(Programming $programming, mixed $changes, bool $requireReasons): array
     {
         $programming->loadMissing(['schedule', 'vehicle', 'driver', 'assistants']);
+
+        // Con el recorrido iniciado desde la app, el conductor y su vehículo ya están en la calle: no se reprograma.
+        if ($programming->tour()->exists()) {
+            return ['input' => [], 'items' => [], 'result' => ProgrammingPlanner::failure([self::TOUR_STARTED])];
+        }
 
         if (! is_array($changes) || $changes === []) {
             return ['input' => [], 'items' => [], 'result' => ProgrammingPlanner::failure(['Agregue al menos un cambio.'])];
@@ -229,6 +237,10 @@ class ProgrammingChanger
 
         if ($programming->isFinished()) {
             return $this->refused('La programación ya está finalizada: sus cambios ya no se pueden revertir.');
+        }
+
+        if ($programming->tour()->exists()) {
+            return $this->refused(self::TOUR_STARTED);
         }
 
         $scheduleId = $programming->schedule_id;

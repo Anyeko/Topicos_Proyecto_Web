@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Programming;
+use App\Models\ProgrammingChange;
+use App\Models\Tour;
+use Illuminate\Support\Facades\DB;
+
+/** Cierra un recorrido y, con él, la programación (lo hace el conductor desde la app o el panel si no pudo). */
+class TourFinisher
+{
+    /**
+     * Anota la hora de fin y la observación, calcula la distancia con los puntos que envió la app, pasa la programación a
+     * «finalizado» y lo deja en su historial.
+     */
+    public static function finish(Tour $tour, string $observation): Tour
+    {
+        return DB::transaction(function () use ($tour, $observation) {
+            $now = now();
+
+            // Antes de medir: los saltos sueltos del GPS (una primera lectura de otro lugar, por ejemplo) no son parte de la ruta.
+            RouteMetrics::removeGlitches($tour);
+
+            $tour->update([
+                'finished_at' => $now,
+                'observation' => $observation,
+                'distance_m' => RouteMetrics::distanceMeters($tour),
+            ]);
+
+            $programming = $tour->programming;
+            $programming->update(['status' => Programming::FINISHED, 'finished_at' => $now]);
+            $programming->logChange(ProgrammingChange::FINISHED);
+
+            return $tour->refresh();
+        });
+    }
+}
