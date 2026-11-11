@@ -1,0 +1,111 @@
+# Sistema RSU - despliegue con Docker Compose.
+# Cuatro servicios, cuatro imágenes distintas:
+#   db         -> mysql:8.0            (base de datos, imagen oficial)
+#   app        -> rsu-app              (PHP-FPM + Laravel, imagen propia)
+#   web        -> rsu-web              (Nginx + archivos públicos, imagen propia)
+#   phpmyadmin -> phpmyadmin:5.2       (administrador de la base de datos, imagen oficial)
+#
+# Uso:  docker compose up -d      y luego abrir  http://localhost:8080
+
+name: rsu-reciclaje
+
+x-app-env: &app-env
+  APP_NAME: "RSU Reciclaje"
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: ${RSU_APP_URL:-http://localhost:8080}
+  APP_KEY: ${RSU_APP_KEY:-base64:NX69Job61kD5+oRc++8IeQ1eJ2DK8yNDAZ6L8aCWoic=}
+  APP_LOCALE: es
+  APP_FALLBACK_LOCALE: es
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: warning
+  DB_CONNECTION: mysql
+  DB_HOST: db
+  DB_PORT: "3306"
+  DB_DATABASE: rsu_reciclaje
+  DB_USERNAME: rsu
+  DB_PASSWORD: ${RSU_DB_PASSWORD:-rsu_clave_2026}
+  SESSION_DRIVER: database
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  ADMIN_EMAIL: ${RSU_ADMIN_EMAIL:-admin@rsu.test}
+  ADMIN_PASSWORD: ${RSU_ADMIN_PASSWORD:-Admin2026*}
+  SEED_DEMO_DATA: ${RSU_SEED_DEMO_DATA:-true}
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: rsu-db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${RSU_DB_ROOT_PASSWORD:-root_clave_2026}
+      MYSQL_DATABASE: rsu_reciclaje
+      MYSQL_USER: rsu
+      MYSQL_PASSWORD: ${RSU_DB_PASSWORD:-rsu_clave_2026}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - rsu_net
+
+  app:
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-app:1.0
+    container_name: rsu-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+    volumes:
+      - app_storage:/var/www/html/storage
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks:
+      - rsu_net
+
+  web:
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-web:1.0
+    container_name: rsu-web
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    volumes:
+      - app_storage:/var/www/storage:ro
+    networks:
+      - rsu_net
+
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    container_name: rsu-phpmyadmin
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PMA_HOST: db
+    ports:
+      - "8081:80"
+    networks:
+      - rsu_net
+
+volumes:
+  db_data:
+  app_storage:
+
+networks:
+  rsu_net:
+    driver: bridge

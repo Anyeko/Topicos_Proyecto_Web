@@ -1,0 +1,50 @@
+# Lo que NO debe entrar a la imagen: secretos, dependencias que se reinstalan,
+# archivos generados y documentos de trabajo.
+
+# Secretos y configuracion local
+.env
+.env.*
+!.env.example
+auth.json
+
+# Control de versiones y herramientas del editor
+.git
+.gitignore
+.gitattributes
+.claude
+.vscode
+.idea
+
+# Dependencias (se instalan dentro de la imagen)
+vendor
+node_modules
+
+# Archivos generados o de ejecucion local
+public/build
+public/hot
+public/storage
+storage/logs/*
+storage/framework/cache/data/*
+storage/framework/sessions/*
+storage/framework/views/*
+storage/framework/testing/*
+storage/app/public/*
+storage/app/private/*
+bootstrap/cache/*.php
+
+# Pruebas, documentos y temporales
+tests
+phpunit.xml
+docs
+tmp
+*.docx
+*.pdf
+
+# Archivos de Docker (no hace falta copiarlos dentro de la imagen)
+Dockerfile
+docker-compose*.yml
+.dockerignore
+
+# Cache de pruebas
+.phpunit.result.cache
+.phpunit.cache
