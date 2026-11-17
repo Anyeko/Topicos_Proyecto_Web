@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api;
 
 use App\Models\Programming;
 use App\Models\Schedule;
+use App\Models\TourRating;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\Zone;
@@ -22,19 +23,44 @@ final class ApiParts
      * La zona. Con $polygon trae además su perímetro (lista de [latitud, longitud]) para dibujarla en el mapa de la app; en los
      * listados no se pide para no hacerlos pesados. Necesita cargadas las coordenadas (`zone.coords`) para no consultarlas una a una.
      *
-     * @return array{id: int, name: string, place: string|null, polygon?: array<int, array{0: float, 1: float}>}
+     * Con $describe trae también lo que le interesa a un vecino: la descripción de la zona («comprende los sectores…») y su área.
+     *
+     * @return array{id: int, name: string, place: string|null, description?: string|null, area_km2?: float|null, polygon?: array<int, array{0: float, 1: float}>}
      */
-    public static function zone(Zone $zone, bool $polygon = false): array
+    public static function zone(Zone $zone, bool $polygon = false, bool $describe = false): array
     {
         $place = collect([$zone->district?->name, $zone->province?->name])->filter()->implode(' · ');
 
         $data = ['id' => $zone->id, 'name' => $zone->name, 'place' => $place !== '' ? $place : null];
+
+        if ($describe) {
+            $data['description'] = filled($zone->description) ? $zone->description : null;
+            $data['area_km2'] = $zone->displayAreaKm2();
+        }
 
         if ($polygon) {
             $data['polygon'] = $zone->points();
         }
 
         return $data;
+    }
+
+    /**
+     * Cómo califican los vecinos un recorrido: el promedio de estrellas (un decimal; null si nadie lo calificó), cuántas calificaciones
+     * tiene y, si quien pregunta es un ciudadano, la suya.
+     *
+     * @param  array{stars: int, comment: string|null, rated_at: string|null}|null  $mine
+     * @return array{average: float|null, count: int, mine: array{stars: int, comment: string|null, rated_at: string|null}|null}
+     */
+    public static function rating(?float $average, int $count, ?array $mine = null): array
+    {
+        return ['average' => $count > 0 && $average !== null ? round($average, 1) : null, 'count' => $count, 'mine' => $mine];
+    }
+
+    /** @return array{stars: int, comment: string|null, rated_at: string|null} */
+    public static function myRating(TourRating $rating): array
+    {
+        return ['stars' => $rating->stars, 'comment' => $rating->comment, 'rated_at' => self::instant($rating->updated_at)];
     }
 
     /** @return array{id: int, name: string, plate: string} */

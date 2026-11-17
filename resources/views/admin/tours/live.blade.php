@@ -88,7 +88,9 @@
             function popup(item) {
                 const p = item.position;
                 return '<div class="tr-popup"><b>' + esc(item.zone) + '</b><br>' + esc(item.driver) + '<br><small>' + esc(item.vehicle) + ' · ' + esc(item.plate) + '</small>'
-                    + (p ? '<br><small>Última posición: ' + esc(p.at) + (p.speed_kmh !== null ? ' · ' + p.speed_kmh + ' km/h' : '') + '</small>' : '')
+                    + (p ? '<br><small>Última posición: ' + esc(p.at) + (p.speed_kmh !== null ? ' · ' + p.speed_kmh + ' km/h' : '')
+                        // Parado en el mismo lugar no llegan puntos nuevos, pero la app sigue enviando: se muestra la última señal.
+                        + (p.seen_at !== p.at ? ' · última señal ' + esc(p.seen_at) : '') + '</small>' : '')
                     + '<br><a href="' + item.url + '">Ver el recorrido</a></div>';
             }
 

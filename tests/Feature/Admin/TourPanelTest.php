@@ -2,11 +2,13 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Citizen;
 use App\Models\Incident;
 use App\Models\Profile;
 use App\Models\Programming;
 use App\Models\Tour;
 use App\Models\TourPoint;
+use App\Models\TourRating;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -36,11 +38,17 @@ class TourPanelTest extends ProgrammingTestCase
         $programming ??= $this->programming($this->group(), $date);
         $this->attend($programming);
 
-        return Tour::create(array_merge([
+        $tour = Tour::create(array_merge([
             'programming_id' => $programming->id,
             'driver_id' => $programming->driver_id,
             'started_at' => $programming->date->copy()->setTime(6, 10),
         ], $overrides));
+
+        // Como en la vida real: el recorrido se anota con la hora en que empezó (después la API lo actualiza con cada lote de puntos,
+        // y de ahí sale la «última señal» del seguimiento en vivo).
+        $tour->forceFill(['created_at' => $tour->started_at, 'updated_at' => $tour->started_at])->saveQuietly();
+
+        return $tour;
     }
 
     private function finishedTour(string $date = self::MONDAY, array $overrides = []): Tour
@@ -295,12 +303,29 @@ class TourPanelTest extends ProgrammingTestCase
 
         $lost = $this->tour('2027-03-03');
         $this->point($lost, self::INSIDE, '08:50:00');       // hace 10 minutos
+        // Su app tampoco envió nada desde entonces (el recorrido de este ejemplo es de otra fecha, así que se fija a mano).
+        Tour::whereKey($lost->id)->update(['updated_at' => '2027-03-01 08:50:00']);
 
         $items = collect($this->getJson('/admin/tours/live/data')->json('items'))->keyBy('id');
 
         $this->assertTrue($items[$out->id]['position']['outside']);
         $this->assertFalse($items[$out->id]['position']['lost']);
         $this->assertTrue($items[$lost->id]['position']['lost']);
+    }
+
+    public function test_a_stopped_vehicle_that_keeps_reporting_is_not_reported_as_without_signal(): void
+    {
+        $tour = $this->tour();
+        // Llegó hace una hora y no se ha movido: la API ya no guarda más puntos de ese lugar...
+        $this->point($tour, self::INSIDE, '08:00:00');
+        // ...pero su app envió un lote hace 20 segundos (la API lo anota en el recorrido).
+        Tour::whereKey($tour->id)->update(['updated_at' => '2027-03-01 08:59:40']);
+
+        $this->getJson('/admin/tours/live/data')->assertOk()
+            ->assertJsonPath('items.0.position.at', '08:00:00')
+            ->assertJsonPath('items.0.position.seen_at', '08:59:40')
+            ->assertJsonPath('items.0.position.seconds_ago', 20)
+            ->assertJsonPath('items.0.position.lost', false);
     }
 
     public function test_a_paused_vehicle_is_not_reported_as_without_signal(): void
@@ -386,6 +411,133 @@ class TourPanelTest extends ProgrammingTestCase
 
         $this->get("/admin/incidents/{$none->id}/photo")->assertNotFound();
         $this->get("/admin/incidents/{$missing->id}/photo")->assertNotFound();
+    }
+
+    // ---- Calificación de los vecinos (app del ciudadano) ---------------------------------------------------------------
+
+    private function rate(Tour $tour, int $stars, ?string $comment = null, array $citizen = []): TourRating
+    {
+        return TourRating::create([
+            'tour_id' => $tour->id, 'citizen_id' => Citizen::factory()->create($citizen)->id, 'stars' => $stars, 'comment' => $comment,
+        ]);
+    }
+
+    public function test_the_list_shows_how_the_neighbors_rated_each_tour(): void
+    {
+        $rated = $this->finishedTour('2027-03-01');
+        $notRated = $this->finishedTour('2027-03-03');
+        foreach ([5, 4, 4] as $stars) {
+            $this->rate($rated, $stars);
+        }
+
+        $rows = collect($this->list()->assertOk()->json('data'));
+        $ratedRow = $rows->first(fn (array $row) => str_contains($row['id'], '#' . $rated->id . '<'));
+        $notRatedRow = $rows->first(fn (array $row) => str_contains($row['id'], '#' . $notRated->id . '<'));
+
+        // (5 + 4 + 4) / 3 = 4,3 con tres calificaciones.
+        $this->assertStringContainsString('4.3', $ratedRow['rating']);
+        $this->assertStringContainsString('(3)', $ratedRow['rating']);
+        $this->assertStringNotContainsString('star', $notRatedRow['rating']);
+        $this->assertStringContainsString('—', $notRatedRow['rating']);
+    }
+
+    public function test_the_detail_shows_the_rating_and_the_comments_of_the_neighbors(): void
+    {
+        $tour = $this->finishedTour();
+        $this->rate($tour, 5, 'Buen servicio, llegaron a tiempo.', ['name' => 'Rosa', 'lastname' => 'Díaz']);
+        $this->rate($tour, 4, null, ['name' => 'Luis', 'lastname' => 'Rojas']);
+
+        $this->get("/admin/tours/{$tour->id}")->assertOk()
+            ->assertSee('Calificación de los vecinos')
+            ->assertSee('4.5')
+            ->assertSee('2 calificaciones')
+            ->assertSee('Buen servicio, llegaron a tiempo.')
+            ->assertSee('Rosa Díaz')
+            ->assertSee('Luis Rojas');
+    }
+
+    public function test_the_detail_says_when_nobody_rated_the_tour_yet(): void
+    {
+        $finished = $this->finishedTour('2027-03-01');
+        $running = $this->tour('2027-03-03');
+
+        $this->get("/admin/tours/{$finished->id}")->assertOk()->assertSee('Ningún vecino calificó este recorrido todavía.');
+        $this->get("/admin/tours/{$running->id}")->assertOk()->assertSee('Los vecinos podrán calificarlo cuando termine.');
+    }
+
+    // ---- Desde Programaciones: el recorrido de esa programación --------------------------------------------------------
+
+    /** Lo que trae la columna de acciones de cada programación del listado, por número de programación. */
+    private function programmingActions(): array
+    {
+        return collect($this->getJson('/admin/programmings?from=2027-03-01&to=2027-03-31&start=0&length=-1', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->json('data'))->mapWithKeys(fn (array $row) => [$row['id'] => $row['actions']])->all();
+    }
+
+    private function tourUrl(Tour $tour): string
+    {
+        return route('admin.tours.show', ['tour' => $tour->id, 'from' => 'programmings']);
+    }
+
+    public function test_a_programming_with_a_tour_has_a_button_to_see_that_tour_live_or_finished(): void
+    {
+        $running = $this->tour('2027-03-01');
+        $done = $this->finishedTour('2027-03-03');
+        $done->programming->update(['status' => Programming::FINISHED, 'finished_at' => '2027-03-03 13:40:00']);
+        $notStarted = $this->programming($this->group(), '2027-03-05');
+
+        $actions = $this->programmingActions();
+
+        // En curso: el botón «en vivo», que lleva al recorrido de ESA programación.
+        $this->assertStringContainsString('href="' . $this->tourUrl($running) . '"', $actions[$running->programming_id]);
+        $this->assertStringContainsString('btnRecorrido is-live', $actions[$running->programming_id]);
+        $this->assertStringContainsString('Ver el recorrido en vivo', $actions[$running->programming_id]);
+
+        // Finalizada (en su fila solo quedan los botones de consulta): también tiene su recorrido, sin la marca de «en vivo».
+        $this->assertStringContainsString('href="' . $this->tourUrl($done) . '"', $actions[$done->programming_id]);
+        $this->assertStringNotContainsString('is-live', $actions[$done->programming_id]);
+        $this->assertStringContainsString('Ver el recorrido en el mapa', $actions[$done->programming_id]);
+
+        // Sin recorrido iniciado no hay nada que ver: no aparece el botón.
+        $this->assertStringNotContainsString('btnRecorrido', $actions[$notStarted->id]);
+    }
+
+    public function test_each_programming_links_only_to_its_own_tour(): void
+    {
+        $first = $this->tour('2027-03-01');
+        $second = $this->tour('2027-03-02');
+
+        $actions = $this->programmingActions();
+
+        $this->assertStringContainsString($this->tourUrl($first), $actions[$first->programming_id]);
+        $this->assertStringNotContainsString($this->tourUrl($second), $actions[$first->programming_id]);
+        $this->assertStringContainsString($this->tourUrl($second), $actions[$second->programming_id]);
+    }
+
+    public function test_the_tour_button_only_appears_to_who_can_open_the_tours(): void
+    {
+        $tour = $this->tour();
+
+        $this->signInWith(['scheduling.view']);
+        $this->assertStringNotContainsString('btnRecorrido', $this->programmingActions()[$tour->programming_id]);
+
+        $this->signInWith(['scheduling.view', 'tours.view']);
+        $this->assertStringContainsString('btnRecorrido', $this->programmingActions()[$tour->programming_id]);
+    }
+
+    public function test_the_detail_goes_back_to_the_programmings_when_it_was_opened_from_there(): void
+    {
+        $tour = $this->tour();
+
+        $this->get("/admin/tours/{$tour->id}")->assertOk()->assertSee('Volver a la lista')->assertDontSee('Volver a programaciones');
+        $this->get("/admin/tours/{$tour->id}?from=otra-cosa")->assertOk()->assertSee('Volver a la lista');
+        $this->get("/admin/tours/{$tour->id}?from=programmings")->assertOk()
+            ->assertSee('href="' . route('admin.programmings.index') . '" class="btn btn-ghost"', false)
+            ->assertSee('Volver a programaciones')->assertDontSee('Volver a la lista');
+
+        // Sin permiso para programaciones, «Volver» sigue yendo a la lista de recorridos.
+        $this->signInWith(['tours.view']);
+        $this->get("/admin/tours/{$tour->id}?from=programmings")->assertOk()->assertSee('Volver a la lista')->assertDontSee('Volver a programaciones');
     }
 
     // ---- Permisos -----------------------------------------------------------------------------------------------------

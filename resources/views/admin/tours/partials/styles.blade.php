@@ -32,6 +32,15 @@
     .tr-list li:first-child { border-top: 0; padding-top: 0; }
     .tr-list .tr-ico { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--rsu-brand-50); color: var(--rsu-brand-700); font-size: .85rem; }
     .tr-list .tr-ico.is-inc { background: #fff7ed; color: #c2410c; }
+    .tr-list .tr-ico.is-rate { background: #fffbeb; color: #d97706; }
+    /* Calificación de los vecinos: el promedio con sus estrellas y, en la lista de recorridos, el promedio con la cantidad. */
+    .tr-rating-head { display: flex; align-items: baseline; gap: .55rem; margin-bottom: .6rem; }
+    .tr-rating-head b { font-size: 1.6rem; line-height: 1; color: var(--rsu-ink); }
+    .tr-rating-head small { color: var(--rsu-muted); }
+    .tr-stars { color: #f59e0b; font-size: .95rem; letter-spacing: .1rem; }
+    .tr-rate { color: #b45309; font-weight: 700; white-space: nowrap; }
+    .tr-rate i { color: #f59e0b; }
+    .tr-rate small { color: var(--rsu-muted); font-weight: 600; }
     .tr-list small { display: block; color: var(--rsu-muted); }
     .tr-list a { color: var(--rsu-brand-700); font-weight: 700; }
     .tr-list li.is-target { background: #fffbeb; border-radius: 10px; padding-left: .5rem; }

@@ -1,14 +1,18 @@
 <?php
 
+use App\Http\Middleware\EnsureAccountIsUser;
 use App\Http\Middleware\EnsureUserHasPermission;
 use App\Http\Middleware\EnsureUserIsAdministrator;
+use App\Http\Middleware\EnsureUserIsCitizen;
 use App\Http\Middleware\EnsureUserIsDriver;
+use App\Http\Middleware\EnsureUserIsStaff;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -22,7 +26,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'administrator' => EnsureUserIsAdministrator::class,
             'permission' => EnsureUserHasPermission::class,
+            // App móvil: «driver» = lo que solo hace el conductor; «staff» = lo que consulta también el ayudante; «citizen» = el
+            // ciudadano; «account.user» = cierra a los ciudadanos las partes del personal.
             'driver' => EnsureUserIsDriver::class,
+            'staff' => EnsureUserIsStaff::class,
+            'citizen' => EnsureUserIsCitizen::class,
+            'account.user' => EnsureAccountIsUser::class,
         ]);
 
         // Primero se comprueba la cuenta y el permiso y después se busca el registro de la ruta: quien no tiene permiso
@@ -39,6 +48,33 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return response()->json(['message' => 'Su sesión terminó. Ingrese de nuevo.'], 401);
             }
+        });
+
+        // 419 «Page Expired»: el token de seguridad del formulario ya no vale. Pasa si la pantalla estuvo abierta más de 120 minutos
+        // (lo que dura la sesión), si se ingresó o se salió desde otra pestaña, o si dos servidores del mismo equipo (el de desarrollo
+        // y el de Docker) se pisaron la cookie de sesión. En vez de la pantalla de error, se vuelve al ingreso con un aviso.
+        $exceptions->render(function (HttpException $e, Request $request) {
+            if ($e->getStatusCode() !== 419) {
+                return null;
+            }
+
+            $message = 'Su sesión expiró. Ingrese de nuevo para continuar.';
+
+            // Los formularios del panel por AJAX y la pantalla de asistencia siguen recibiendo 419 (esa pantalla lo usa para pedir un
+            // token nuevo y reintentar), pero con el mensaje en español.
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 419);
+            }
+
+            // Quien tiene la sesión abierta y no está ingresando no va al login por un formulario viejo: ve el error de siempre.
+            if ($request->user() !== null && ! $request->is('login')) {
+                return null;
+            }
+
+            $redirect = redirect()->route('login')->with('status', $message);
+
+            // Al ingresar, el correo que escribió se conserva (nunca la contraseña).
+            return $request->is('login') ? $redirect->withInput($request->only('email')) : $redirect;
         });
 
         // También cubre los registros que no existen o son de otro conductor (la API responde igual en los dos casos).

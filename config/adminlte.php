@@ -1051,6 +1051,17 @@ return [
                 ],
             ],
         ],
+        // Botón para ver u ocultar la contraseña en todos los campos de contraseña del panel (también en los formularios que se piden por AJAX).
+        'PasswordToggle' => [
+            'active' => true,
+            'files' => [
+                [
+                    'type' => 'js',
+                    'asset' => true,
+                    'location' => 'js/password-toggle.js?v=' . (file_exists(public_path('js/password-toggle.js')) ? filemtime(public_path('js/password-toggle.js')) : 1),
+                ],
+            ],
+        ],
         'Sweetalert2' => [
             'active' => true,
             'files' => [

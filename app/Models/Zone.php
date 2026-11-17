@@ -37,6 +37,12 @@ class Zone extends Model
         return $this->hasMany(ZoneCoord::class)->orderBy('position');
     }
 
+    /** Los vecinos que se registraron en la app diciendo que viven en esta zona. */
+    public function citizens(): HasMany
+    {
+        return $this->hasMany(Citizen::class);
+    }
+
     /**
      * Perímetro como lista de [latitud, longitud].
      *

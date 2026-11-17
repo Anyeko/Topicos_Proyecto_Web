@@ -8,6 +8,7 @@ use App\Models\Tour;
 use App\Models\TourPoint;
 use App\Models\Zone;
 use App\Support\Duration;
+use App\Support\Permissions;
 use App\Support\RouteMetrics;
 use App\Support\ZoneCoverage;
 use App\Support\ZoneGeometry;
@@ -49,6 +50,8 @@ class TourController extends Controller
             $rows = Tour::query()
                 ->with(['programming.zone', 'programming.vehicle', 'programming.driver', 'programming.schedule', 'pauses'])
                 ->withCount('incidents')
+                // Cómo calificaron los vecinos el servicio (app del ciudadano).
+                ->withAvg('ratings as ratings_avg', 'stars')->withCount('ratings as ratings_count')
                 // Las fechas son las de la programación (un turno de noche que termina de madrugada sigue siendo de ese día).
                 ->whereHas('programming', fn (Builder $q) => $q
                     ->when($request->filled('from'), fn (Builder $inner) => $inner->whereDate('date', '>=', $request->input('from')))
@@ -80,6 +83,9 @@ class TourController extends Controller
                 ->addColumn('incidents', fn (Tour $tour) => $tour->incidents_count > 0
                     ? '<span class="tr-incs"><i class="bi bi-exclamation-triangle-fill"></i> ' . $tour->incidents_count . '</span>'
                     : '<span class="text-muted">—</span>')
+                ->addColumn('rating', fn (Tour $tour) => $tour->ratings_count > 0
+                    ? '<span class="tr-rate"><i class="bi bi-star-fill"></i> ' . number_format((float) $tour->ratings_avg, 1) . ' <small>(' . $tour->ratings_count . ')</small></span>'
+                    : '<span class="text-muted">—</span>')
                 ->addColumn('actions', fn (Tour $tour) => '<div class="actions"><a href="' . route('admin.tours.show', $tour)
                     . '" class="btn-icon btn-icon-detail" title="Ver el recorrido en el mapa"><i class="bi bi-eye"></i></a></div>')
                 // La búsqueda mira el número, la zona, el conductor y el vehículo.
@@ -96,7 +102,7 @@ class TourController extends Controller
                         ->orWhereHas('programming.driver', fn (Builder $u) => $u->where('name', 'like', "%{$term}%")->orWhere('lastname', 'like', "%{$term}%"))
                         ->orWhereHas('programming.vehicle', fn (Builder $v) => $v->where('name', 'like', "%{$term}%")->orWhere('plate', 'like', "%{$term}%")));
                 })
-                ->rawColumns(['id', 'date', 'zone', 'driver', 'vehicle', 'state', 'started_at', 'duration', 'distance', 'incidents', 'actions'])
+                ->rawColumns(['id', 'date', 'zone', 'driver', 'vehicle', 'state', 'started_at', 'duration', 'distance', 'incidents', 'rating', 'actions'])
                 ->make(true);
         }
 
@@ -106,12 +112,15 @@ class TourController extends Controller
         ]);
     }
 
-    /** El recorrido sobre el mapa: la ruta (en rojo lo que quedó fuera de la zona), la zona, las pausas y las incidencias. */
-    public function show(Tour $tour)
+    /**
+     * El recorrido sobre el mapa: la ruta (en rojo lo que quedó fuera de la zona), la zona, las pausas y las incidencias. Es el de UNA
+     * programación (en vivo si sigue en curso). Con `?from=programmings` (el botón del listado de programaciones) «Volver» regresa allá.
+     */
+    public function show(Request $request, Tour $tour)
     {
         $tour->load([
             'programming.zone.coords', 'programming.zone.district', 'programming.zone.province', 'programming.vehicle',
-            'programming.schedule', 'programming.driver', 'programming.assistants', 'pauses', 'incidents',
+            'programming.schedule', 'programming.driver', 'programming.assistants', 'pauses', 'incidents', 'ratings.citizen',
         ]);
 
         $polygon = $tour->programming->zone->points();
@@ -121,13 +130,19 @@ class TourController extends Controller
         $total = $points->count();
         $insidePct = $total > 0 && count($polygon) >= 3 ? (int) round(100 * ($total - count($outside)) / $total) : null;
 
+        $fromProgrammings = $request->query('from') === 'programmings' && Permissions::allows($request->user(), 'admin.programmings.index');
+
         return view('admin.tours.show', [
             'tour' => $tour,
+            'backUrl' => $fromProgrammings ? route('admin.programmings.index') : route('admin.tours.index'),
+            'backLabel' => $fromProgrammings ? 'Volver a programaciones' : 'Volver a la lista',
             'programming' => $tour->programming,
             'crew' => $tour->programming->crew(),
             'stateLabel' => self::STATE_LABELS[$tour->state()],
             'distance' => $tour->isFinished() ? (int) $tour->distance_m : RouteMetrics::distanceMeters($tour),
             'pointsCount' => $total,
+            'ratings' => $tour->ratings,
+            'ratingAvg' => $tour->ratings->isNotEmpty() ? round((float) $tour->ratings->avg('stars'), 1) : null,
             'insidePct' => $insidePct,
             'polygonDrawn' => count($polygon) >= 3,
             'payload' => [
@@ -196,7 +211,10 @@ class TourController extends Controller
         $items = $tours->map(function (Tour $tour) {
             $polygon = $tour->programming->zone->points();
             $last = TourPoint::where('tour_id', $tour->id)->orderByDesc('recorded_at')->orderByDesc('id')->first();
-            $secondsAgo = $last ? max(0, now()->getTimestamp() - $last->recorded_at->getTimestamp()) : null;
+            // Un camión detenido ya no genera puntos nuevos (la API solo guarda los que cambian de lugar), pero su app sigue enviando
+            // lotes y cada uno se anota en «updated_at» del recorrido: la última señal es lo más reciente de las dos cosas.
+            $seenAt = $last ? max($last->recorded_at->getTimestamp(), $tour->updated_at->getTimestamp()) : null;
+            $secondsAgo = $seenAt !== null ? max(0, now()->getTimestamp() - $seenAt) : null;
             $pause = $tour->openPause();
 
             return [
@@ -221,6 +239,7 @@ class TourController extends Controller
                     'accuracy' => $last->accuracy !== null ? (int) round($last->accuracy) : null,
                     'speed_kmh' => $last->speed !== null ? (int) round($last->speed * 3.6) : null,
                     'at' => $last->recorded_at->format('H:i:s'),
+                    'seen_at' => Carbon::createFromTimestamp($seenAt, config('app.timezone'))->format('H:i:s'),
                     'seconds_ago' => $secondsAgo,
                     // Una pausa explica que no lleguen posiciones: solo se avisa de falta de señal si no está en pausa.
                     'lost' => $secondsAgo > self::SIGNAL_LOST_AFTER && $pause === null,

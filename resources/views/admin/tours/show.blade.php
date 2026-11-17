@@ -32,7 +32,7 @@
                     <a href="{{ route('admin.tours.live') }}" class="btn btn-outline-primary"><i class="bi bi-broadcast me-1"></i>Todos en vivo</a>
                 @endroutecan
             @endif
-            <a href="{{ route('admin.tours.index') }}" class="btn btn-ghost"><i class="bi bi-arrow-left me-1"></i>Volver a la lista</a>
+            <a href="{{ $backUrl }}" class="btn btn-ghost"><i class="bi bi-arrow-left me-1"></i>{{ $backLabel }}</a>
         </div>
     </div>
 
@@ -119,6 +119,39 @@
                     @empty
                         <p class="tr-empty">El conductor no hizo pausas.</p>
                     @endforelse
+                </div>
+            </div>
+
+            {{-- Cómo calificaron el servicio los vecinos de la zona (desde la app del ciudadano). Solo tiene sentido cuando el recorrido terminó. --}}
+            <div class="card">
+                <div class="card-body">
+                    <h2 class="card-title">Calificación de los vecinos</h2>
+                    @if ($ratings->isEmpty())
+                        <p class="tr-empty">{{ $tour->isFinished() ? 'Ningún vecino calificó este recorrido todavía.' : 'Los vecinos podrán calificarlo cuando termine.' }}</p>
+                    @else
+                        <div class="tr-rating-head">
+                            <b>{{ number_format($ratingAvg, 1) }}</b>
+                            <span class="tr-stars" aria-label="{{ $ratingAvg }} de 5 estrellas">
+                                @for ($i = 1; $i <= 5; $i++)<i class="bi {{ $ratingAvg >= $i - 0.25 ? 'bi-star-fill' : ($ratingAvg >= $i - 0.75 ? 'bi-star-half' : 'bi-star') }}"></i>@endfor
+                            </span>
+                            <small>{{ $ratings->count() }} {{ $ratings->count() === 1 ? 'calificación' : 'calificaciones' }}</small>
+                        </div>
+                        <ul class="tr-list" id="trRatings">
+                            @foreach ($ratings->take(20) as $rating)
+                                <li>
+                                    <span class="tr-ico is-rate"><i class="bi bi-star-fill"></i></span>
+                                    <span>
+                                        <b>{{ $rating->stars }} / 5</b>
+                                        <small>{{ $rating->citizen?->full_name ?? 'Ciudadano' }} · {{ $rating->updated_at->format('d/m/Y H:i') }}</small>
+                                        @if ($rating->comment) <span>{{ $rating->comment }}</span> @endif
+                                    </span>
+                                </li>
+                            @endforeach
+                        </ul>
+                        @if ($ratings->count() > 20)
+                            <p class="tr-empty">Se muestran las 20 más recientes.</p>
+                        @endif
+                    @endif
                 </div>
             </div>
 

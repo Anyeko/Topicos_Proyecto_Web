@@ -16,6 +16,9 @@
 
         <!-- Styles -->
         @livewireStyles
+
+        <!-- Botón para ver u ocultar la contraseña en los campos de contraseña -->
+        <script src="{{ asset('js/password-toggle.js') }}?v={{ filemtime(public_path('js/password-toggle.js')) }}" defer></script>
     </head>
     <body class="font-sans antialiased">
         <x-banner />

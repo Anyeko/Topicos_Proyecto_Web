@@ -13,6 +13,9 @@
         <!-- Styles -->
         <link rel="stylesheet" href="{{ asset('css/rsu-theme.css') }}?v={{ filemtime(public_path('css/rsu-theme.css')) }}">
         @livewireStyles
+
+        <!-- Botón para ver u ocultar la contraseña en los campos de contraseña -->
+        <script src="{{ asset('js/password-toggle.js') }}?v={{ filemtime(public_path('js/password-toggle.js')) }}" defer></script>
     </head>
     <body style="margin:0; background:#fff">
         {{ $slot }}

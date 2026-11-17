@@ -42,6 +42,12 @@ class Tour extends Model
         return $this->hasMany(TourPause::class)->orderBy('started_at')->orderBy('id');
     }
 
+    /** Las calificaciones que los ciudadanos de la zona le pusieron al terminar (de 1 a 5 estrellas). */
+    public function ratings(): HasMany
+    {
+        return $this->hasMany(TourRating::class)->latest('updated_at')->latest('id');
+    }
+
     /** La pausa en curso, si el conductor tiene el recorrido en pausa. */
     public function openPause(): ?TourPause
     {

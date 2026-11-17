@@ -36,5 +36,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('driver-login', fn (Request $request) => Limit::perMinute(5)
             ->by(Str::lower((string) $request->input('email')) . '|' . $request->ip())
             ->response(fn () => response()->json(['message' => 'Demasiados intentos. Espere un minuto e intente de nuevo.'], 429)));
+
+        // Registro de ciudadanos desde la app: 30 por hora desde una misma dirección (en una sala de clases varios teléfonos comparten la
+        // dirección, pero nadie se registra tantas veces seguidas).
+        RateLimiter::for('citizen-register', fn (Request $request) => Limit::perHour(30)
+            ->by((string) $request->ip())
+            ->response(fn () => response()->json(['message' => 'Demasiados registros desde este equipo. Intente más tarde.'], 429)));
     }
 }

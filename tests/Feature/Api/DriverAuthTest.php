@@ -57,15 +57,24 @@ class DriverAuthTest extends ApiTestCase
         $this->login([])->assertStatus(422)->assertJsonValidationErrors(['email', 'password']);
     }
 
-    public function test_only_drivers_can_log_in(): void
+    public function test_the_login_says_what_kind_of_account_it_is(): void
     {
-        $assistant = $this->assistant();
+        $driver = $this->driver();
+        $assistant = $this->assistant(['name' => 'Luis', 'lastname' => 'García']);
 
-        $this->login(['email' => $assistant->email, 'password' => 'password'])
-            ->assertForbidden()->assertJsonPath('message', 'Su cuenta no tiene perfil de conductor.');
-        // Una cuenta del panel tampoco.
+        // La app muestra la navegación que le corresponde a cada cuenta según el «role».
+        $this->login(['email' => $driver->email, 'password' => 'password'])->assertOk()->assertJsonPath('role', 'driver');
+        $this->login(['email' => $assistant->email, 'password' => 'password'])->assertOk()
+            ->assertJsonPath('role', 'assistant')
+            // Los datos del ayudante van en «driver» (la clave que la app lee desde el Avance 08).
+            ->assertJsonPath('driver.full_name', 'Luis García');
+    }
+
+    public function test_the_panel_accounts_cannot_log_in_to_the_app(): void
+    {
+        // Una cuenta del panel no es ni conductor ni ayudante.
         $this->login(['email' => $this->admin->email, 'password' => 'password'])
-            ->assertForbidden()->assertJsonPath('message', 'Su cuenta no tiene perfil de conductor.');
+            ->assertForbidden()->assertJsonPath('message', 'Su cuenta no tiene perfil de conductor ni de ayudante.');
 
         $this->assertSame(0, PersonalAccessToken::count());
     }
@@ -141,16 +150,34 @@ class DriverAuthTest extends ApiTestCase
         $this->get('/api/v1/nada')->assertNotFound()->assertJsonPath('message', 'No se encontró lo que busca.');
     }
 
-    public function test_accounts_that_are_not_drivers_cannot_use_the_api_even_with_a_valid_token(): void
+    public function test_accounts_that_are_not_street_staff_cannot_use_the_api_even_with_a_valid_token(): void
+    {
+        $adminToken = $this->admin->createToken('panel')->plainTextToken;
+
+        $this->bearer($adminToken)->getJson('/api/v1/programmings')
+            ->assertForbidden()->assertJsonPath('message', 'Su cuenta no tiene perfil de conductor ni de ayudante.');
+        // Tampoco lo que solo hace el conductor.
+        $this->bearer($adminToken)->postJson('/api/v1/tours/1/finish', ['observation' => 'x'])
+            ->assertForbidden()->assertJsonPath('message', 'Su cuenta no tiene perfil de conductor.');
+    }
+
+    public function test_an_assistant_can_look_but_cannot_do_what_only_the_driver_does(): void
     {
         $assistant = $this->assistant();
         $token = $assistant->createToken('otro')->plainTextToken;
 
-        $this->bearer($token)->getJson('/api/v1/programmings/today')
-            ->assertForbidden()->assertJsonPath('message', 'Su cuenta no tiene perfil de conductor.');
+        // Consultar sí.
+        $this->bearer($token)->getJson('/api/v1/programmings/today')->assertOk();
 
-        $adminToken = $this->admin->createToken('panel')->plainTextToken;
-        $this->bearer($adminToken)->getJson('/api/v1/programmings')->assertForbidden();
+        // Iniciar, enviar la ruta, pausar, reportar o finalizar, no.
+        $note = 'Solo el conductor puede hacer esto. Como ayudante usted consulta su programación y sigue el recorrido.';
+        $this->bearer($token)->postJson('/api/v1/programmings/1/tour/start')->assertForbidden()->assertJsonPath('message', $note);
+        $this->bearer($token)->getJson('/api/v1/tours/active')->assertForbidden();
+        $this->bearer($token)->postJson('/api/v1/tours/1/points', ['points' => []])->assertForbidden();
+        $this->bearer($token)->postJson('/api/v1/tours/1/pause', ['reason' => 'almuerzo'])->assertForbidden();
+        $this->bearer($token)->postJson('/api/v1/tours/1/resume')->assertForbidden();
+        $this->bearer($token)->postJson('/api/v1/tours/1/incidents', ['type' => 'otro'])->assertForbidden();
+        $this->bearer($token)->postJson('/api/v1/tours/1/finish', ['observation' => 'x'])->assertForbidden();
     }
 
     public function test_a_driver_deactivated_after_logging_in_is_rejected_on_the_next_call(): void

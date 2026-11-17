@@ -4,22 +4,29 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Api\V1\Concerns\RefusesRequests;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureUserIsStaff;
 use App\Http\Resources\Api\TourDetailResource;
+use App\Http\Resources\Api\TourFollowResource;
 use App\Http\Resources\Api\TourResource;
 use App\Http\Resources\Api\TourSummaryResource;
 use App\Models\Tour;
 use App\Models\TourPause;
 use App\Models\TourPoint;
 use App\Models\User;
+use App\Support\RouteMetrics;
 use App\Support\TourFinisher;
 use App\Support\TourRules;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
-/** Recorridos del conductor: ruta en vivo, finalización, historial y detalle. */
+/**
+ * Recorridos del conductor: ruta en vivo, finalización, historial y detalle. El historial, el detalle y el seguimiento los consulta
+ * también el ayudante (solo lectura, de los recorridos de su cuadrilla); lo demás es solo del conductor.
+ */
 class TourController extends Controller
 {
     use RefusesRequests;
@@ -34,8 +41,7 @@ class TourController extends Controller
 
         $month = Carbon::createFromFormat('!Y-m', $request->query('month', now()->format('Y-m')));
 
-        $tours = Tour::finished()
-            ->where('driver_id', $request->user()->id)
+        $tours = $this->ofStaff(Tour::finished(), $request->user())
             // El mes lo da el día de la programación (un turno de noche que termina de madrugada sigue siendo de ese día).
             ->whereHas('programming', fn ($query) => $query
                 ->whereDate('date', '>=', $month->copy()->startOfMonth()->toDateString())
@@ -62,9 +68,10 @@ class TourController extends Controller
         return response()->json(['data' => $tour ? (new TourResource($tour))->resolve($request) : null]);
     }
 
+    /** El detalle de un recorrido: el del conductor, o el de la cuadrilla del ayudante (solo lectura). */
     public function show(Request $request, int $id): JsonResponse
     {
-        $tour = $this->ownTour($request, $id)->load([
+        $tour = $this->staffTour($request, $id)->load([
             'programming.zone.district', 'programming.zone.province', 'programming.zone.coords', 'programming.schedule', 'programming.vehicle',
             'programming.driver', 'programming.assistants', 'points', 'pauses', 'incidents',
         ]);
@@ -73,8 +80,28 @@ class TourController extends Controller
     }
 
     /**
+     * El recorrido para seguirlo en vivo, con solo los puntos nuevos desde `after` (el número del último que la app ya tiene). Es lo que
+     * usa el ayudante, que no maneja el recorrido pero sí quiere ver por dónde va (el mismo servicio que usa el ciudadano de la zona).
+     */
+    public function track(Request $request, int $id): JsonResponse
+    {
+        $request->validate(['after' => ['nullable', 'integer', 'min:0']], [], ['after' => 'último punto']);
+
+        $tour = $this->staffTour($request, $id)->load([
+            'programming.zone.district', 'programming.zone.province', 'programming.zone.coords', 'programming.schedule', 'programming.vehicle',
+            'programming.driver', 'programming.assistants', 'pauses',
+        ]);
+
+        return response()->json(['data' => (new TourFollowResource($tour, (int) $request->query('after', 0)))->resolve($request)]);
+    }
+
+    /**
      * Guarda un lote de coordenadas. La app reintenta los lotes que no llegaron, así que un punto que ya estaba (mismo recorrido
-     * e instante) se ignora; «stored» dice cuántos se guardaron de verdad.
+     * e instante) se ignora. Tampoco se guarda un punto en el que el vehículo no se movió respecto al último guardado (parado en un
+     * semáforo, almorzando...): ver {@see RouteMetrics::onlyMoved()}. «stored» dice cuántos se guardaron de verdad.
+     *
+     * Aunque no se guarde ninguno, la llamada cuenta como señal de la app: se anota en «updated_at» del recorrido para que el panel no
+     * dé por perdido a un camión que sigue reportando desde el mismo lugar.
      */
     public function points(Request $request, int $id): JsonResponse
     {
@@ -108,7 +135,17 @@ class TourController extends Controller
             'recorded_at' => Carbon::parse($point['recorded_at'])->timezone(config('app.timezone'))->format('Y-m-d H:i:s.v'),
         ], $data['points']);
 
-        return response()->json(['stored' => TourPoint::insertOrIgnore($rows)], 201);
+        // El punto guardado que va justo antes del primero del lote: con él se sabe si el vehículo se movió desde entonces.
+        $previous = TourPoint::where('tour_id', $tour->id)
+            ->where('recorded_at', '<', min(array_column($rows, 'recorded_at')))
+            ->orderByDesc('recorded_at')->orderByDesc('id')
+            ->first(['latitude', 'longitude']);
+
+        $moved = RouteMetrics::onlyMoved($rows, $previous);
+
+        $tour->touch();
+
+        return response()->json(['stored' => $moved === [] ? 0 : TourPoint::insertOrIgnore($moved)], 201);
     }
 
     /**
@@ -177,9 +214,23 @@ class TourController extends Controller
         return response()->json(['data' => (new TourResource(TourFinisher::finish($tour, $data['observation'])))->resolve($request)]);
     }
 
-    /** Un recorrido del conductor que tiene la sesión; el de otro conductor responde como si no existiera. */
+    /** Un recorrido del conductor que tiene la sesión; el de otro conductor responde como si no existiera. Es lo que usan las acciones. */
     private function ownTour(Request $request, int $id): Tour
     {
         return Tour::where('driver_id', $request->user()->id)->findOrFail($id);
+    }
+
+    /** Un recorrido que la persona del personal puede consultar (el suyo si es conductor; el de su cuadrilla si es ayudante). */
+    private function staffTour(Request $request, int $id): Tour
+    {
+        return $this->ofStaff(Tour::query(), $request->user())->findOrFail($id);
+    }
+
+    /** Limita los recorridos a los de la persona: los que maneja el conductor o en los que va de ayudante. */
+    private function ofStaff(Builder $query, User $user): Builder
+    {
+        return EnsureUserIsStaff::roleOf($user) === EnsureUserIsStaff::ASSISTANT
+            ? $query->whereHas('programming.assistants', fn (Builder $assistants) => $assistants->where('users.id', $user->id))
+            : $query->where('driver_id', $user->id);
     }
 }

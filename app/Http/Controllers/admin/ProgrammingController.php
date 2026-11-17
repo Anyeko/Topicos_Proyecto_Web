@@ -50,7 +50,7 @@ class ProgrammingController extends Controller
                 'schedule' => ['nullable', 'integer'],
             ]);
 
-            $rows = Programming::query()->with(['zone', 'schedule', 'vehicle', 'driver', 'assistants'])
+            $rows = Programming::query()->with(['zone', 'schedule', 'vehicle', 'driver', 'assistants', 'tour'])
                 ->when($request->filled('from'), fn (Builder $q) => $q->whereDate('date', '>=', $request->input('from')))
                 ->when($request->filled('to'), fn (Builder $q) => $q->whereDate('date', '<=', $request->input('to')))
                 ->when($request->filled('zone'), fn (Builder $q) => $q->where('zone_id', $request->input('zone')))
@@ -542,8 +542,10 @@ class ProgrammingController extends Controller
         $detail = '<button type="button" class="btn-icon btn-icon-detail btnDetalle" data-id="' . $row->id . '" title="Ver detalle e historial de cambios">'
             . '<i class="bi bi-people"></i></button>';
 
+        $tour = $this->tourButton($row);
+
         if ($row->isFinished()) {
-            return '<div class="actions">' . $detail . '</div>';
+            return '<div class="actions">' . $detail . $tour . '</div>';
         }
 
         return '<div class="actions">'
@@ -553,11 +555,29 @@ class ProgrammingController extends Controller
                 : '')
             . ($this->mayOpen('admin.programmings.destroy') ? $this->deleteForm(route('admin.programmings.destroy', $row->id)) : '')
             . $detail
+            . $tour
             . ($this->mayOpen('admin.programmings.finish')
                 ? '<form action="' . route('admin.programmings.finish', $row->id) . '" method="POST" class="frmFinish d-inline">' . csrf_field()
                     . '<button type="submit" class="btn-icon btn-icon-finish" title="Finalizar la programación"><i class="bi bi-check-lg"></i></button></form>'
                 : '')
             . '</div>';
+    }
+
+    /**
+     * «Ver el recorrido»: lleva al mapa del recorrido de ESTA programación, en vivo si el conductor sigue en ruta o con la ruta completa
+     * si ya terminó. Solo aparece si la programación ya tiene recorrido y el usuario puede abrir los recorridos.
+     */
+    private function tourButton(Programming $row): string
+    {
+        if ($row->tour === null || ! $this->mayOpen('admin.tours.show')) {
+            return '';
+        }
+
+        $live = ! $row->tour->isFinished();
+
+        return '<a href="' . route('admin.tours.show', ['tour' => $row->tour->id, 'from' => 'programmings']) . '" class="btn-icon btn-icon-tour btnRecorrido'
+            . ($live ? ' is-live' : '') . '" title="' . ($live ? 'Ver el recorrido en vivo' : 'Ver el recorrido en el mapa') . '">'
+            . '<i class="bi ' . ($live ? 'bi-broadcast' : 'bi-geo-alt') . '"></i></a>';
     }
 
     /**

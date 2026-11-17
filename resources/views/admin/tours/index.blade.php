@@ -58,6 +58,7 @@
                         <th>Duración</th>
                         <th>Distancia</th>
                         <th>Incidencias</th>
+                        <th>Calificación</th>
                         <th width="70"></th>
                     </tr>
                 </thead>
@@ -86,6 +87,7 @@
             ['data' => 'duration', 'name' => 'duration', 'orderable' => false, 'searchable' => false],
             ['data' => 'distance', 'name' => 'distance', 'orderable' => false, 'searchable' => false],
             ['data' => 'incidents', 'name' => 'incidents', 'orderable' => false, 'searchable' => false],
+            ['data' => 'rating', 'name' => 'rating', 'orderable' => false, 'searchable' => false],
             '~actions',
         ],
         'order' => [[6, 'desc'], [0, 'desc']], // el más reciente primero

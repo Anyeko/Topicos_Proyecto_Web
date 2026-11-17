@@ -27,6 +27,12 @@ class ProgrammingResource extends JsonResource
     {
         $state = TourRules::startState($this->resource, $this->presence ?? [], $this->tour);
 
+        // Solo el conductor de la programación la inicia: para un ayudante nunca se puede (la app no le ofrece el botón).
+        if ($request->user()?->id !== $this->driver_id && $state['can_start']) {
+            $state['can_start'] = false;
+            $state['blocked_reason'] = 'Solo el conductor inicia el recorrido.';
+        }
+
         return [
             'id' => $this->id,
             'date' => $this->date->toDateString(),

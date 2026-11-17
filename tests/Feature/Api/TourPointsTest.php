@@ -6,6 +6,7 @@ use App\Models\Programming;
 use App\Models\Tour;
 use App\Models\TourPoint;
 use App\Models\User;
+use Carbon\Carbon;
 
 class TourPointsTest extends ApiTestCase
 {
@@ -18,14 +19,18 @@ class TourPointsTest extends ApiTestCase
         return [$this->tourOf($programming), $driver];
     }
 
+    /**
+     * Un punto a «$second» segundos de las 11:00 UTC. Cada instante queda en un lugar distinto (unos 5,5 m más al norte por segundo
+     * de diferencia): el servidor no guarda los puntos en que el vehículo no se movió.
+     */
     private function point(int $second = 0, array $overrides = []): array
     {
         return array_merge([
-            'latitude' => -6.7835,
+            'latitude' => -6.7835 + $second * 0.00005,
             'longitude' => -79.8466,
             'accuracy' => 5.5,
             'speed' => 8.25,
-            'recorded_at' => sprintf('2027-03-01T11:00:%02d.250Z', $second),
+            'recorded_at' => Carbon::parse('2027-03-01T11:00:00.250Z')->addSeconds($second)->format('Y-m-d\TH:i:s.v\Z'),
         ], $overrides);
     }
 
@@ -68,6 +73,104 @@ class TourPointsTest extends ApiTestCase
         $this->assertSame(4, TourPoint::count());
     }
 
+    // ---- Solo se guarda lo que cambia de lugar ---------------------------------------------------------------------------
+
+    /** Un punto a «$meters» metros al norte de la posición de partida, «$second» segundos después de las 11:00 UTC. */
+    private function at(float $meters, int $second): array
+    {
+        return $this->point($second, ['latitude' => -6.7835 + $meters / 111_320]);
+    }
+
+    public function test_a_vehicle_that_stays_in_the_same_place_is_stored_only_once(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        // Parado: la misma coordenada cuatro veces y dos lecturas que «tiemblan» a uno y dos metros.
+        $this->send($tour, [$this->at(0, 0), $this->at(0, 5), $this->at(0, 10), $this->at(1, 15), $this->at(0, 20), $this->at(2, 25)])
+            ->assertCreated()->assertExactJson(['stored' => 1]);
+
+        $this->assertSame(1, TourPoint::where('tour_id', $tour->id)->count());
+    }
+
+    public function test_the_next_point_is_stored_when_the_vehicle_moves_again(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        // Sale (se guarda), se detiene tres lecturas, avanza 20 m (se guarda) y vuelve al punto de partida (se guarda: cambió de lugar).
+        $this->send($tour, [$this->at(0, 0), $this->at(0, 5), $this->at(0, 10), $this->at(0, 15), $this->at(20, 20), $this->at(20, 25), $this->at(0, 30)])
+            ->assertCreated()->assertExactJson(['stored' => 3]);
+
+        $this->assertEqualsWithDelta([0, 20, 0], $tour->points()->get()->map(fn (TourPoint $p) => round(($p->latitude + 6.7835) * 111_320))->all(), 0.001);
+    }
+
+    public function test_a_batch_is_compared_with_the_last_point_stored_by_the_previous_one(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        $this->send($tour, [$this->at(0, 0), $this->at(30, 5)])->assertCreated()->assertJson(['stored' => 2]);
+        // Segundo lote: el camión sigue donde lo dejó el primero (dos lecturas) y luego se mueve.
+        $this->send($tour, [$this->at(30, 10), $this->at(30, 15), $this->at(60, 20)])->assertCreated()->assertJson(['stored' => 1]);
+        // Y un lote entero sin movimiento no guarda nada.
+        $this->send($tour, [$this->at(60, 25), $this->at(60, 30)])->assertCreated()->assertJson(['stored' => 0]);
+
+        $this->assertSame(3, TourPoint::where('tour_id', $tour->id)->count());
+    }
+
+    public function test_a_slow_advance_is_stored_as_soon_as_it_adds_up(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        // Dos metros por lectura: cada una se compara con el último punto GUARDADO, no con la lectura anterior. Si se comparara con la
+        // anterior, un camión que avanza despacio no se registraría nunca.
+        $this->send($tour, [$this->at(0, 0), $this->at(2, 5), $this->at(4, 10), $this->at(6, 15), $this->at(8, 20)])
+            ->assertCreated()->assertExactJson(['stored' => 3]);
+    }
+
+    public function test_resending_a_batch_with_points_that_were_skipped_stores_nothing_new(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+        $batch = [$this->at(0, 0), $this->at(0, 5), $this->at(25, 10), $this->at(25, 15), $this->at(50, 20)];
+
+        $this->send($tour, $batch)->assertCreated()->assertJson(['stored' => 3]);
+        // La app no recibió la respuesta y reenvía el mismo lote.
+        $this->send($tour, $batch)->assertCreated()->assertJson(['stored' => 0]);
+
+        $this->assertSame(3, TourPoint::where('tour_id', $tour->id)->count());
+    }
+
+    public function test_a_late_point_is_compared_with_the_point_that_comes_before_it_in_time(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        $this->send($tour, [$this->at(0, 0), $this->at(100, 20)])->assertCreated()->assertJson(['stored' => 2]);
+        // Llegan tarde dos lecturas de entre medio: la primera sigue en el punto de partida, la segunda ya está lejos de él.
+        $this->send($tour, [$this->at(1, 5)])->assertCreated()->assertJson(['stored' => 0]);
+        $this->send($tour, [$this->at(50, 10)])->assertCreated()->assertJson(['stored' => 1]);
+
+        $this->assertSame(3, TourPoint::where('tour_id', $tour->id)->count());
+    }
+
+    public function test_a_batch_without_movement_still_counts_as_a_sign_of_life_of_the_app(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+
+        $this->send($tour, [$this->at(0, 0)])->assertCreated()->assertJson(['stored' => 1]);
+
+        // Diez minutos después el camión sigue en el mismo lugar: no se guarda nada, pero el recorrido anota que la app sigue enviando.
+        $this->travel(10)->minutes();
+        $this->send($tour, [$this->at(0, 600)])->assertCreated()->assertJson(['stored' => 0]);
+
+        $this->assertSame(1, TourPoint::where('tour_id', $tour->id)->count());
+        $this->assertEquals(now()->getTimestamp(), $tour->fresh()->updated_at->getTimestamp());
+    }
+
     public function test_points_with_the_same_time_are_kept_apart_per_tour(): void
     {
         [$tour, $driver] = $this->runningTour();
@@ -104,7 +207,10 @@ class TourPointsTest extends ApiTestCase
         $this->asDriver($driver);
 
         $points = fn (int $count) => array_map(
-            fn (int $i) => $this->point(0, ['recorded_at' => now()->subSeconds($i)->utc()->format('Y-m-d\TH:i:s\Z')]),
+            fn (int $i) => $this->point(0, [
+                'latitude' => -6.7835 + $i * 0.0001, // cada uno a unos 11 m del anterior
+                'recorded_at' => now()->subSeconds($i)->utc()->format('Y-m-d\TH:i:s\Z'),
+            ]),
             range(1, $count),
         );
 

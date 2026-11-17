@@ -21,6 +21,43 @@ class RouteMetrics
     /** Hasta esta distancia un tramo nunca es un salto (el GPS «tiembla» unos metros aun parado). */
     public const JITTER_M = 100.0;
 
+    /**
+     * Cuánto debe alejarse el vehículo del último punto guardado para que se registre otro. Parado (o avanzando menos que esto) el GPS
+     * entrega la misma posición una y otra vez, con variaciones de uno o dos metros: guardarlas solo llena la tabla sin cambiar la
+     * ruta. Con 0 solo se descartarían las coordenadas idénticas.
+     */
+    public const MIN_MOVE_M = 3.0;
+
+    /**
+     * Deja solo los puntos en que el vehículo cambió de lugar. Cada uno se compara con el último que SÍ se conserva (no con el
+     * anterior recibido), así que un avance lento acaba registrándose cuando suma {@see self::MIN_MOVE_M} y no se pierde.
+     *
+     * @param  array<int, array{latitude: float|int|string, longitude: float|int|string, recorded_at: string}>  $rows  filas listas para guardar
+     * @param  object|null  $previous  el último punto ya guardado antes del primero del lote (con «latitude» y «longitude»), si lo hay
+     * @return array<int, array{latitude: float|int|string, longitude: float|int|string, recorded_at: string}> en orden cronológico
+     */
+    public static function onlyMoved(array $rows, ?object $previous = null): array
+    {
+        // «recorded_at» va como «Y-m-d H:i:s.v»: ordenar el texto es ordenar el tiempo.
+        usort($rows, fn (array $a, array $b) => strcmp($a['recorded_at'], $b['recorded_at']));
+
+        $kept = [];
+        $anchor = $previous !== null ? [(float) $previous->latitude, (float) $previous->longitude] : null;
+
+        foreach ($rows as $row) {
+            $here = [(float) $row['latitude'], (float) $row['longitude']];
+
+            if ($anchor !== null && self::distance($anchor[0], $anchor[1], $here[0], $here[1]) <= self::MIN_MOVE_M) {
+                continue;
+            }
+
+            $kept[] = $row;
+            $anchor = $here;
+        }
+
+        return $kept;
+    }
+
     /** Distancia en metros entre dos coordenadas (fórmula de haversine, la misma que usa la app). */
     public static function distance(float $lat1, float $lng1, float $lat2, float $lng2): float
     {
