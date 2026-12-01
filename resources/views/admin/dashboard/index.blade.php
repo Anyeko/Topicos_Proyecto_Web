@@ -324,6 +324,56 @@
                     'La persona ya está elegida: seleccione quién la reemplaza.');
             });
 
+            // ---- Marcar asistencia desde el detalle (atajo de Asistencias) ----------------------------------------------
+            const markUrl = @json(route('admin.dashboard.mark', '__ID__'));
+
+            // Registra la marcación de ahora (de una persona, o la entrada de todos los que faltan) y refresca el panel y el tablero.
+            function sendMark(data) {
+                const id = $('#ddRoot').data('id');
+
+                $('#ddRoot .dd-do, #ddRoot #btnMarkAll').prop('disabled', true);
+
+                $.post(markUrl.replace('__ID__', id), Object.assign({ _token: @json(csrf_token()) }, data))
+                    .done(function (res) {
+                        window.crudShowSuccess(res.message);
+
+                        if (res.warnings && res.warnings.length) {
+                            Swal.fire({ title: 'Quedó pendiente', text: res.warnings.join('. ') + '.', icon: 'warning', confirmButtonText: 'Entendido', confirmButtonColor: '#0372ae' });
+                        }
+
+                        window.crudOpenForm(showUrl.replace('__ID__', id), 'Detalle de la programación', 'Asistencia del personal y cambios.');
+                        load();
+                    })
+                    .fail(function (xhr) {
+                        $('#ddRoot .dd-do, #ddRoot #btnMarkAll').prop('disabled', false);
+                        window.crudShowError(xhr, 'No se pudo registrar la asistencia (' + xhr.status + ').');
+                    });
+            }
+
+            // La entrada se registra con un clic; la salida pide confirmar (es la que se marca sin querer).
+            $(document).on('click', '.dd-do', function () {
+                const $button = $(this);
+                const data = { user_id: $button.data('user') };
+
+                if ($button.data('type') !== 'salida') {
+                    sendMark(data);
+                    return;
+                }
+
+                Swal.fire({
+                    title: '¿Registrar la salida?', text: $button.data('name') + ' dejará de figurar como presente.', icon: 'question',
+                    showCancelButton: true, confirmButtonText: 'Sí, registrar salida', cancelButtonText: 'Cancelar', confirmButtonColor: '#0372ae'
+                }).then(function (result) {
+                    if (result.isConfirmed) {
+                        sendMark(data);
+                    }
+                });
+            });
+
+            $(document).on('click', '#btnMarkAll', function () {
+                sendMark({});
+            });
+
             // ---- Editor de turno, vehículo y personal (compartido con Programación) ------------------------------------
             @include('admin.programmings.partials.plan-helpers')
             @include('admin.programmings.partials.modify-scripts')

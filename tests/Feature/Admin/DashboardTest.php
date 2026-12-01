@@ -3,7 +3,9 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Attendance;
+use App\Models\Profile;
 use App\Models\Programming;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 
 /** Dashboard: el monitoreo de un día (quién está presente, qué programaciones están completas) y el cambio de personal desde su detalle. */
@@ -233,6 +235,210 @@ class DashboardTest extends ProgrammingTestCase
             ->assertJsonPath('items.1.missing', 2)
             ->assertJsonPath('items.1.crew.0.present', false)
             ->assertJsonPath('totals.pending', 0);
+    }
+
+    // ---- Marcar asistencia desde el detalle (atajo de Asistencias) ------------------------------------------------------
+
+    private function markUrl(Programming $programming): string
+    {
+        return "/admin/dashboard/{$programming->id}/attendance";
+    }
+
+    /** Entra con una cuenta de perfil con exactamente esos permisos. */
+    private function signInWith(array $permissions): void
+    {
+        $profile = Profile::create(['name' => 'Prueba atajo ' . Profile::count()]);
+        $profile->syncPermissions($permissions);
+
+        $this->actingAs(User::factory()->withProfile($profile->name)->create()->fresh());
+    }
+
+    public function test_the_shortcut_marks_the_entry_of_one_person(): void
+    {
+        [$running] = $this->morningAndAfternoon();                       // hoy 10:00; el turno de la mañana (04:00) ya está en curso
+
+        $this->postJson($this->markUrl($running), ['user_id' => $running->driver_id])
+            ->assertOk()
+            ->assertJsonPath('message', 'Entrada registrada: ' . $running->driver->full_name . '.')
+            ->assertJsonPath('warnings', []);
+
+        $this->assertDatabaseHas('attendances', [
+            'user_id' => $running->driver_id, 'type' => Attendance::IN, 'status' => Attendance::PRESENT,
+            'schedule_id' => $running->schedule_id, 'source' => Attendance::SOURCE_ADMIN, 'notes' => 'Registrada desde el dashboard.',
+        ]);
+        $this->assertSame('2026-03-02 10:00:00', Attendance::where('user_id', $running->driver_id)->first()->marked_at->format('Y-m-d H:i:s'));
+
+        $this->board()
+            ->assertJsonPath('items.0.crew.0.present', true)
+            ->assertJsonPath('items.0.crew.1.present', false);
+    }
+
+    public function test_the_shortcut_marks_everyone_who_is_missing_and_then_says_nobody_is_left(): void
+    {
+        [$running] = $this->morningAndAfternoon();
+        $assistant = $running->assistants->first();
+        $this->mark($running, $running->driver, '05:00');                // el conductor ya llegó: solo falta el ayudante
+
+        $this->postJson($this->markUrl($running))
+            ->assertOk()
+            ->assertJsonPath('message', 'Entrada registrada: ' . $assistant->full_name . '.');
+
+        $this->assertSame(1, Attendance::where('user_id', $running->driver_id)->count(), 'Quien ya estaba presente no se vuelve a marcar');
+        $this->board()->assertJsonPath('items.0.state', 'complete');
+
+        $this->postJson($this->markUrl($running))->assertStatus(422)->assertJsonPath('message', 'Todo el personal ya está presente.');
+    }
+
+    public function test_the_shortcut_registers_the_exit_of_someone_who_is_present(): void
+    {
+        [$running] = $this->morningAndAfternoon();
+        $this->mark($running, $running->driver, '05:00');
+
+        $this->postJson($this->markUrl($running), ['user_id' => $running->driver_id])
+            ->assertOk()
+            ->assertJsonPath('message', 'Salida registrada: ' . $running->driver->full_name . '.');
+
+        $this->assertSame(Attendance::OUT, Attendance::where('user_id', $running->driver_id)->orderByDesc('id')->first()->type);
+        $this->board()->assertJsonPath('items.0.crew.0.present', false)->assertJsonPath('items.0.crew.0.mark.state', 'out');
+    }
+
+    public function test_the_shortcut_does_not_register_twice_in_the_same_minute(): void
+    {
+        [$running] = $this->morningAndAfternoon();
+
+        $this->postJson($this->markUrl($running), ['user_id' => $running->driver_id])->assertOk();
+        $this->postJson($this->markUrl($running), ['user_id' => $running->driver_id])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'No se registró ninguna asistencia: ' . $running->driver->full_name . ' ya tiene un registro a las 10:00.');
+
+        $this->assertSame(1, Attendance::where('user_id', $running->driver_id)->count());
+    }
+
+    public function test_an_early_mark_does_not_turn_the_shortcut_entry_into_an_exit(): void
+    {
+        [, $upcoming] = $this->morningAndAfternoon();                    // turno de la tarde: 14:00, la asistencia vale desde las 13:30
+        $this->mark($upcoming, $upcoming->driver, '08:30');              // marcó muy temprano, por error
+        $this->travelTo(Carbon::parse(self::DAY . ' 13:50:00'));
+
+        $this->postJson($this->markUrl($upcoming), ['user_id' => $upcoming->driver_id])
+            ->assertOk()
+            ->assertJsonPath('message', 'Entrada registrada: ' . $upcoming->driver->full_name . '.');
+
+        $this->board()->assertJsonPath('items.1.crew.0.present', true)->assertJsonPath('items.1.crew.0.mark', ['state' => 'in', 'time' => '13:50']);
+    }
+
+    public function test_the_open_entry_of_an_earlier_turn_is_only_closed_when_no_turn_opened_in_between(): void
+    {
+        [, $upcoming] = $this->morningAndAfternoon();
+        $other = $this->driver();                                        // sin programaciones: se rige solo por el orden de las marcaciones
+        $this->mark($upcoming, $upcoming->driver, '08:30');
+        $this->mark($upcoming, $other, '08:30');
+        $at = Carbon::parse(self::DAY . ' 13:50:00');
+
+        $this->assertSame(Attendance::IN, Attendance::resolveType($upcoming->driver_id, $at), 'Se abrió su turno de las 14:00: es una llegada');
+        $this->assertSame(Attendance::OUT, Attendance::resolveType($other->id, $at), 'Sin turno de por medio es la salida de siempre');
+
+        // Una corrección posterior no la voltea a «salida».
+        Attendance::create(['user_id' => $upcoming->driver_id, 'marked_at' => $at, 'type' => Attendance::IN, 'status' => Attendance::PRESENT]);
+        Attendance::resequence($upcoming->driver_id, Carbon::parse(self::DAY . ' 08:30:00'));
+        $this->assertSame([Attendance::IN, Attendance::IN], Attendance::where('user_id', $upcoming->driver_id)->orderBy('marked_at')->pluck('type')->all());
+    }
+
+    public function test_the_shortcut_is_refused_before_the_attendance_of_the_shift_opens(): void
+    {
+        [, $upcoming] = $this->morningAndAfternoon();                    // son las 10:00 y el turno de las 14:00 vale desde las 13:30
+
+        $this->postJson($this->markUrl($upcoming), ['user_id' => $upcoming->driver_id])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'La asistencia de este turno se puede marcar desde las 13:30.');
+
+        $this->postJson($this->markUrl($upcoming))->assertStatus(422);
+        $this->assertSame(0, Attendance::count());
+    }
+
+    public function test_the_shortcut_is_refused_for_another_day_and_for_a_finished_programming(): void
+    {
+        [$running] = $this->morningAndAfternoon();
+        $tomorrow = $this->programming($this->group(['zone_id' => $this->zone('Zona Este')->id, 'vehicle_id' => $this->vehicle(3)->id]), '2026-03-03');
+        $finished = $this->programming($this->group(['zone_id' => $this->zone('Zona Oeste')->id, 'vehicle_id' => $this->vehicle(3)->id]), self::DAY, ['status' => Programming::FINISHED]);
+
+        $this->postJson($this->markUrl($tomorrow))->assertStatus(422)
+            ->assertJsonPath('message', 'Desde el dashboard solo se marca la asistencia de hoy. Para otro día use Asistencias.');
+        $this->postJson($this->markUrl($finished))->assertStatus(422)->assertJsonPath('message', 'La programación ya está finalizada.');
+        $this->assertSame(0, Attendance::count());
+    }
+
+    public function test_the_shortcut_only_marks_people_of_that_crew(): void
+    {
+        [$running] = $this->morningAndAfternoon();
+        $stranger = $this->driver();
+
+        $this->postJson($this->markUrl($running), ['user_id' => $stranger->id])
+            ->assertStatus(422)->assertJsonPath('message', 'Esa persona no está en el personal de esta programación.');
+        $this->assertSame(0, Attendance::count());
+    }
+
+    public function test_the_shortcut_needs_an_active_contract(): void
+    {
+        $this->travelTo(Carbon::parse(self::DAY . ' 10:00:00'));
+        $group = $this->group(['driver_id' => $this->driver(withContract: false)->id]);
+        $programming = $this->programming($group, self::DAY);
+
+        $this->postJson($this->markUrl($programming), ['user_id' => $programming->driver_id])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'No se registró ninguna asistencia: ' . $programming->driver->full_name . ' no tiene un contrato vigente hoy.');
+        $this->assertSame(0, Attendance::count());
+    }
+
+    public function test_in_bulk_the_people_who_can_be_marked_are_marked_and_the_rest_are_reported(): void
+    {
+        $this->travelTo(Carbon::parse(self::DAY . ' 10:00:00'));
+        $group = $this->group(['driver_id' => $this->driver(withContract: false)->id]);
+        $group->syncAssistants([$this->assistant()->id]);
+        $programming = $this->programming($group, self::DAY);
+
+        $this->postJson($this->markUrl($programming))
+            ->assertOk()
+            ->assertJsonPath('message', 'Entrada registrada: ' . $programming->assistants->first()->full_name . '.')
+            ->assertJsonPath('warnings.0', $programming->driver->full_name . ' no tiene un contrato vigente hoy');
+
+        $this->assertSame(1, Attendance::count());
+    }
+
+    public function test_the_shortcut_asks_for_the_permission_to_create_attendances(): void
+    {
+        [$running] = $this->morningAndAfternoon();
+
+        $this->signInWith(['dashboard.view']);
+        $this->postJson($this->markUrl($running))->assertForbidden();
+        $this->get("/admin/dashboard/{$running->id}")->assertOk()->assertDontSee('Marcar entrada')->assertDontSee('dd-do', false);
+
+        $this->signInWith(['dashboard.view', 'attendances.view', 'attendances.create']);
+        $this->postJson($this->markUrl($running), ['user_id' => $running->driver_id])->assertOk();
+    }
+
+    public function test_the_detail_offers_the_shortcut_only_when_it_can_be_used(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+        $this->mark($running, $running->driver, '05:00');
+
+        $this->get("/admin/dashboard/{$running->id}")->assertOk()
+            ->assertSee('Marcar entrada')                                 // el ayudante todavía no llegó
+            ->assertSee('Marcar salida')                                  // el conductor está presente
+            ->assertDontSee('btnMarkAll', false);                         // falta uno solo: no hace falta el botón de todos
+
+        $this->get("/admin/dashboard/{$upcoming->id}")->assertOk()
+            ->assertDontSee('Marcar entrada')
+            ->assertSee('se puede marcar desde las 13:30');
+
+        $this->travelTo(Carbon::parse(self::DAY . ' 13:40:00'));
+        $this->get("/admin/dashboard/{$upcoming->id}")->assertOk()
+            ->assertSee('Marcar entrada')
+            ->assertSee('Marcar la entrada de los 2 que faltan', false)
+            ->assertSee('btnMarkAll', false);
+
+        $running->update(['status' => Programming::FINISHED]);
+        $this->get("/admin/dashboard/{$running->id}")->assertOk()->assertDontSee('Marcar entrada')->assertDontSee('Marcar salida');
     }
 
     public function test_the_detail_of_a_shift_that_has_not_started_does_not_show_absences(): void

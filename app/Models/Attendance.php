@@ -155,7 +155,28 @@ class Attendance extends Model
     {
         return $previous
             && $previous->type === self::IN
-            && abs($previous->marked_at->diffInMinutes($at)) <= self::MAX_SHIFT_HOURS * 60;
+            && abs($previous->marked_at->diffInMinutes($at)) <= self::MAX_SHIFT_HOURS * 60
+            && ! static::turnOpenedBetween($previous->user_id, $previous->marked_at, $at);
+    }
+
+    /**
+     * ¿Se abrió, después de una entrada y antes de esta marcación, la ventana de asistencia de una programación de la persona?
+     * Entonces esta marcación es su llegada a ese turno (una entrada nueva) y no la salida de la entrada anterior: así, quien
+     * marcó a las 13:11 por error y vuelve a marcar a las 17:50 para su turno de las 18:00 no queda con una «salida».
+     */
+    private static function turnOpenedBetween(int $userId, CarbonInterface $entry, CarbonInterface $at): bool
+    {
+        $programmings = Programming::query()->with('schedule')
+            ->whereDate('date', '>=', $entry->toDateString())->whereDate('date', '<=', $at->toDateString())
+            ->where(fn (Builder $query) => $query->where('driver_id', $userId)
+                ->orWhereHas('assistants', fn (Builder $assistants) => $assistants->where('users.id', $userId)))
+            ->get();
+
+        return $programmings->contains(function (Programming $programming) use ($entry, $at) {
+            $opens = $programming->schedule->attendanceOpensAt($programming->date);
+
+            return $opens->gt($entry) && $opens->lte($at);
+        });
     }
 
     public function getTypeLabelAttribute(): ?string

@@ -20,7 +20,8 @@ use Illuminate\Support\Carbon;
  * a las 13:00 no está presente para un turno de las 18:00. Mientras el
  * turno de una programación no empieza (un día futuro, u hoy antes de su hora de inicio) nadie cuenta como falta: queda «por
  * iniciar», y solo se marca como presente a quien ya llegó. Desde el
- * detalle de una programación se cambia a una persona con «Cambiar», que abre el editor de Programación con ella preseleccionada.
+ * detalle de una programación se cambia a una persona con «Cambiar», que abre el editor de Programación con ella preseleccionada,
+ * y se registra su asistencia con «Marcar» (atajo de Asistencias, que pide el permiso de crearlas).
  */
 class DashboardController extends Controller
 {
@@ -62,12 +63,107 @@ class DashboardController extends Controller
             'since' => $presence[$person->id]['since'],
         ]);
 
+        // El atajo «Marcar» solo aparece hoy, con el turno ya habilitado (desde 30 min antes de su inicio) y sin finalizar.
+        $opensAt = $programming->schedule->attendanceOpensAt($programming->date);
+        $canMark = ! $finished && $programming->date->isToday() && now()->gte($opensAt);
+
         return view('admin.dashboard.detail', [
             'programming' => $programming,
-            'crew' => $crew,
+            'crew' => $crew->map(fn (array $member) => $member + [
+                // Lo que registraría el atajo para esta persona ahora mismo: su entrada o, si ya está presente, su salida.
+                'next' => $canMark ? Attendance::resolveType($member['user']->id, now()) : null,
+            ]),
             'future' => $future,
             'notStarted' => $notStarted,
+            'canMark' => $canMark,
+            'markOpensAt' => $opensAt,
         ]);
+    }
+
+    /**
+     * Atajo de «Asistencias» desde el detalle de una programación: registra la marcación de ahora de una persona de la cuadrilla
+     * (su entrada o, si ya está presente, su salida) o, sin indicar persona, la entrada de todos los que aún no están presentes.
+     * Solo se marca la asistencia de hoy, con el turno ya habilitado y sin finalizar; la persona necesita un contrato vigente. El
+     * turno de la marcación es el de la programación y el tipo lo decide el mismo orden de marcaciones de siempre.
+     */
+    public function mark(Request $request, Programming $programming): JsonResponse
+    {
+        $data = $request->validate(['user_id' => ['nullable', 'integer']]);
+        $programming->load(['schedule', 'driver', 'assistants']);
+
+        $opensAt = $programming->schedule->attendanceOpensAt($programming->date);
+
+        $refusal = match (true) {
+            $programming->isFinished() => 'La programación ya está finalizada.',
+            ! $programming->date->isToday() => 'Desde el dashboard solo se marca la asistencia de hoy. Para otro día use Asistencias.',
+            now()->lt($opensAt) => 'La asistencia de este turno se puede marcar desde las ' . $opensAt->format('H:i') . '.',
+            default => null,
+        };
+
+        if ($refusal) {
+            return response()->json(['message' => $refusal], 422);
+        }
+
+        $crew = $programming->crew();
+        $at = now();
+
+        if (isset($data['user_id'])) {
+            $person = $crew->firstWhere('id', (int) $data['user_id']);
+
+            if (! $person) {
+                return response()->json(['message' => 'Esa persona no está en el personal de esta programación.'], 422);
+            }
+
+            $targets = collect([$person]);
+        } else {
+            $presence = Attendance::presenceOn($programming->date, $crew->pluck('id')->all(), $programming->schedule);
+            $targets = $crew->filter(fn (User $person) => $presence[$person->id]['state'] !== 'in')->values();
+
+            if ($targets->isEmpty()) {
+                return response()->json(['message' => 'Todo el personal ya está presente.'], 422);
+            }
+        }
+
+        $done = collect();
+        $skipped = collect();
+
+        foreach ($targets as $person) {
+            if (! $person->contractOn($at)) {
+                $skipped->push("{$person->full_name} no tiene un contrato vigente hoy");
+            } elseif (Attendance::query()->where('user_id', $person->id)
+                ->whereBetween('marked_at', [$at->copy()->startOfMinute(), $at->copy()->endOfMinute()])->exists()) {
+                // También evita el doble clic: la segunda marcación del mismo minuto sería una salida.
+                $skipped->push("{$person->full_name} ya tiene un registro a las {$at->format('H:i')}");
+            } else {
+                $type = Attendance::resolveType($person->id, $at);
+
+                Attendance::create([
+                    'user_id' => $person->id,
+                    'schedule_id' => $programming->schedule_id,
+                    'marked_at' => $at,
+                    'type' => $type,
+                    'status' => Attendance::PRESENT,
+                    'notes' => 'Registrada desde el dashboard.',
+                    'source' => Attendance::SOURCE_ADMIN,
+                ]);
+
+                $done->push([$person->full_name, $type]);
+            }
+        }
+
+        if ($done->isEmpty()) {
+            return response()->json(['message' => 'No se registró ninguna asistencia: ' . $skipped->implode('; ') . '.'], 422);
+        }
+
+        $entries = $done->where(1, Attendance::IN)->pluck(0);
+        $exits = $done->where(1, Attendance::OUT)->pluck(0);
+
+        $message = collect([
+            $entries->isNotEmpty() ? ($entries->count() === 1 ? 'Entrada registrada: ' : 'Entradas registradas: ') . $entries->implode(', ') . '.' : null,
+            $exits->isNotEmpty() ? ($exits->count() === 1 ? 'Salida registrada: ' : 'Salidas registradas: ') . $exits->implode(', ') . '.' : null,
+        ])->filter()->implode(' ');
+
+        return response()->json(['message' => $message, 'warnings' => $skipped->values()]);
     }
 
     // ---- Piezas internas ------------------------------------------------------------------------------------------

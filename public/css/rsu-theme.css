@@ -1181,6 +1181,7 @@ table.dataTable td .when b { display: block; font-weight: 700; color: var(--rsu-
 .cc-warning[hidden] { display: none; }
 .change-card.is-picked { border-color: #28a745; box-shadow: 0 0 0 3px rgba(40, 167, 69, .18); }
 .dd-person .dd-change { flex: none; margin-left: .2rem; }
+.dd-person .dd-do { flex: none; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ Avance 07: usuarios, perfiles y permisos */
 .forbidden { max-width: 520px; margin: 4rem auto; padding: 2.2rem 2rem; text-align: center; background: #fff; border: 1px solid var(--rsu-line); border-radius: 20px; }

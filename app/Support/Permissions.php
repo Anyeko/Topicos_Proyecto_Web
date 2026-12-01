@@ -437,6 +437,7 @@ final class Permissions
                     ],
                     'attendances' => [
                         'label' => 'Asistencias', 'icon' => 'bi-person-check', 'prefix' => 'admin.attendances',
+                        'also' => ['create' => ['admin.dashboard.mark']], // marcar desde el detalle del dashboard
                         'live' => ['check', 'preview'],
                     ],
                     'vacations' => [

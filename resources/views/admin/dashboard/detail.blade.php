@@ -1,13 +1,18 @@
 {{--
     Detalle de una programación del dashboard (panel lateral): cómo está cada persona de la cuadrilla según su última marcación
     del día y un botón «Cambiar» en cada una, que abre el editor de Programación con esa persona ya elegida.
-    Variables: $programming y $crew (user, role, present, state [in|out|none|null], time, since); $future (día que no llega) y
-    $notStarted (día futuro, u hoy antes de la hora de inicio del turno: nadie cuenta como falta). El JS está en admin.dashboard.index.
+    Variables: $programming y $crew (user, role, present, state [in|out|none|null], time, since, next [entrada|salida|null]); $future
+    (día que no llega) y $notStarted (día futuro, u hoy antes de la hora de inicio del turno: nadie cuenta como falta); $canMark (hoy,
+    turno habilitado y sin finalizar) y $markOpensAt (desde cuándo vale la asistencia). El JS está en admin.dashboard.index.
 --}}
 @php
     $finished = $programming->isFinished();
     // Cambiar al personal, el turno o el vehículo se hace en el editor de Programación: pide el permiso de editarla.
     $canChange = \App\Support\Permissions::allows(auth()->user(), 'admin.programmings.edit');
+    // Marcar asistencia desde aquí es un atajo de Asistencias: pide el permiso de crearlas y que hoy el turno ya esté habilitado.
+    $mayMark = \App\Support\Permissions::allows(auth()->user(), 'admin.dashboard.mark');
+    $markable = $mayMark && $canMark;
+    $toEnter = $crew->filter(fn ($member) => $member['next'] === 'entrada')->count();
     $absent = $crew->filter(fn ($member) => $member['present'] === false)->count();
     $waiting = $crew->filter(fn ($member) => $member['present'] === null)->count();
     $state = match (true) {
@@ -19,7 +24,7 @@
     };
     $initials = fn ($name) => mb_strtoupper(collect(explode(' ', trim($name)))->filter()->take(2)->map(fn ($word) => mb_substr($word, 0, 1))->implode(''));
 @endphp
-<div class="drawer-fields" id="ddRoot" data-edit-url="{{ route('admin.programmings.edit', $programming) }}">
+<div class="drawer-fields" id="ddRoot" data-id="{{ $programming->id }}" data-edit-url="{{ route('admin.programmings.edit', $programming) }}">
     <div class="detail-head">
         <span class="state-pill {{ $state[0] }}">{{ $state[1] }}</span>
         <b>{{ $programming->zone->name }}</b>
@@ -58,6 +63,18 @@
                         <i class="bi bi-hourglass-split"></i> {{ $future ? 'Sin asistencias aún' : 'Su turno aún no empieza' }}
                     @endif
                 </span>
+                @if ($markable)
+                    {{-- Atajo de Asistencias: registra la marcación de ahora (entrada, o salida si ya está presente) --}}
+                    @if ($member['next'] === 'entrada')
+                        <button type="button" class="btn btn-primary btn-sm dd-do" data-user="{{ $person->id }}" data-type="entrada" data-name="{{ $person->full_name }}" title="Registrar la entrada de {{ $person->full_name }} ahora">
+                            <i class="bi bi-box-arrow-in-right me-1"></i>Marcar entrada
+                        </button>
+                    @else
+                        <button type="button" class="btn btn-ghost btn-sm dd-do" data-user="{{ $person->id }}" data-type="salida" data-name="{{ $person->full_name }}" title="Registrar la salida de {{ $person->full_name }} ahora">
+                            <i class="bi bi-box-arrow-right me-1"></i>Marcar salida
+                        </button>
+                    @endif
+                @endif
                 @if (! $finished && $canChange)
                     <button type="button" class="btn btn-ghost btn-sm dd-change" data-staff="{{ $person->id }}" title="Cambiar a {{ $person->full_name }} por otra persona">
                         <i class="bi bi-arrow-left-right me-1"></i>Cambiar
@@ -66,6 +83,14 @@
             </li>
         @endforeach
     </ul>
+
+    @if ($markable && $toEnter >= 2)
+        <button type="button" class="btn btn-primary mt-2" id="btnMarkAll" data-count="{{ $toEnter }}">
+            <i class="bi bi-person-check me-1"></i>Marcar la entrada de los {{ $toEnter }} que faltan
+        </button>
+    @elseif ($mayMark && ! $finished && ! $future && ! $canMark && $programming->date->isToday())
+        <p class="dd-note"><i class="bi bi-clock-history"></i> La asistencia de este turno se puede marcar desde las {{ $markOpensAt->format('H:i') }}.</p>
+    @endif
 
     @if ($finished)
         <p class="dd-note"><i class="bi bi-check-circle-fill"></i> El recorrido ya se hizo: la programación está finalizada y no se puede modificar.</p>

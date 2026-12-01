@@ -55,7 +55,7 @@ services:
       - rsu_net
 
   app:
-    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-app:${RSU_IMAGE_TAG:-1.3}
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-app:${RSU_IMAGE_TAG:-1.4}
     container_name: rsu-app
     restart: unless-stopped
     depends_on:
@@ -75,7 +75,7 @@ services:
       - rsu_net
 
   web:
-    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-web:${RSU_IMAGE_TAG:-1.3}
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-web:${RSU_IMAGE_TAG:-1.4}
     container_name: rsu-web
     restart: unless-stopped
     depends_on:

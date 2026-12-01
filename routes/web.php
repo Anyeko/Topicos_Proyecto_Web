@@ -112,6 +112,7 @@ Route::middleware([
             Route::get('dashboard', 'index')->name('dashboard');
             Route::get('dashboard/data', 'data')->name('dashboard.data'); // antes de {programming}: «data» no es una programación
             Route::get('dashboard/{programming}', 'show')->name('dashboard.show');
+            Route::post('dashboard/{programming}/attendance', 'mark')->name('dashboard.mark'); // atajo de Asistencias (pide «Crear asistencias»)
         });
 
         // Recorridos de los conductores: en vivo, historial con la ruta y las incidencias que reportan desde la app.
