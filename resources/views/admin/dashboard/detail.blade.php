@@ -72,7 +72,7 @@
     @elseif ($future)
         <p class="dd-note"><i class="bi bi-info-circle-fill"></i> Esta programación es de un día que todavía no llega, así que aún no hay asistencias. Puede cambiar al personal con anticipación con «Cambiar».</p>
     @elseif ($notStarted && $waiting > 0)
-        <p class="dd-note"><i class="bi bi-info-circle-fill"></i> El turno empieza a las {{ $programming->schedule->time_start_short }}: hasta esa hora nadie cuenta como falta. Puede cambiar al personal con anticipación con «Cambiar».</p>
+        <p class="dd-note"><i class="bi bi-info-circle-fill"></i> El turno empieza a las {{ $programming->schedule->time_start_short }}: hasta esa hora nadie cuenta como falta. La asistencia vale desde las {{ $programming->schedule->attendanceOpensAt($programming->date)->format('H:i') }} ({{ \App\Models\Attendance::EARLY_MINUTES }} min antes): una marcación anterior no cuenta para este turno. Puede cambiar al personal con anticipación con «Cambiar».</p>
     @elseif ($absent === 0)
         <p class="dd-note is-ok"><i class="bi bi-check-circle-fill"></i> Todo el personal está presente: la zona puede iniciar su recorrido.</p>
     @else

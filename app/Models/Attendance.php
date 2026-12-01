@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -29,6 +30,12 @@ class Attendance extends Model
      */
     public const MAX_SHIFT_HOURS = 16;
 
+    /**
+     * Ventana de tolerancia: la asistencia de un turno vale desde estos minutos antes de su hora de inicio. Una marcación
+     * más temprana no cuenta como presente para ese turno (sigue registrada, solo que es de otro momento del día).
+     */
+    public const EARLY_MINUTES = 30;
+
     protected $fillable = ['user_id', 'schedule_id', 'marked_at', 'type', 'status', 'notes', 'source'];
 
     protected $casts = ['marked_at' => 'datetime'];
@@ -54,20 +61,25 @@ class Attendance extends Model
      * dashboard (quien marcó su salida deja de estar presente). «time» es la hora de su última marcación y «since» la de su
      * primera entrada del día.
      *
+     * Con un turno, solo valen las marcaciones desde {@see self::EARLY_MINUTES} minutos antes de que empiece (hasta el final
+     * del día): quien marcó a las 13:00 no está presente para un turno de las 18:00. Sin turno cuenta todo el día.
+     *
      * @param  array<int, int>  $userIds
      * @return array<int, array{state: string, time: string|null, since: string|null}> indexado por persona
      */
-    public static function presenceOn(CarbonInterface|string $date, array $userIds): array
+    public static function presenceOn(CarbonInterface|string $date, array $userIds, ?Schedule $schedule = null): array
     {
-        $date = $date instanceof CarbonInterface ? $date->toDateString() : $date;
+        $day = Carbon::parse($date instanceof CarbonInterface ? $date->toDateString() : $date)->startOfDay();
         $result = array_fill_keys(array_unique($userIds), ['state' => 'none', 'time' => null, 'since' => null]);
 
         if ($result === []) {
             return [];
         }
 
+        $from = $schedule ? $schedule->attendanceOpensAt($day) : $day->copy();
+
         $marks = static::query()->present()
-            ->whereDate('marked_at', $date)->whereIn('user_id', array_keys($result))
+            ->whereBetween('marked_at', [$from, $day->copy()->endOfDay()])->whereIn('user_id', array_keys($result))
             ->orderBy('marked_at')->orderBy('id')
             ->get(['user_id', 'type', 'marked_at'])
             ->groupBy('user_id');

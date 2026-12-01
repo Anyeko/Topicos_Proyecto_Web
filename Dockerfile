@@ -3,8 +3,8 @@
 # Sistema RSU (Laravel 12) - imágenes de la aplicación.
 # Un solo Dockerfile con etapas («multi-stage») que produce dos imágenes:
 #
-#   docker build --target app -t alonsoluque/rsu-app:1.2 .   -> PHP-FPM + Laravel
-#   docker build --target web -t alonsoluque/rsu-web:1.2 .   -> Nginx + archivos estáticos
+#   docker build --target app -t alonsoluque/rsu-app:1.3 .   -> PHP-FPM + Laravel
+#   docker build --target web -t alonsoluque/rsu-web:1.3 .   -> Nginx + archivos estáticos
 
 # ---------------------------------------------------------------------------
 # Etapa «base»: PHP 8.4 con las extensiones que exige la aplicación

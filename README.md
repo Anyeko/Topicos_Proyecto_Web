@@ -38,7 +38,7 @@ recorridos en vivo, historial, incidencias con foto y calificaciones · comentar
 ## Despliegue
 
 Hay dos caminos: con **Docker** (recomendado: no hace falta instalar PHP ni MySQL) o una **instalación manual**. Las imágenes
-`alonsoluque/rsu-app` y `alonsoluque/rsu-web` están publicadas en Docker Hub (versión actual: `1.2`).
+`alonsoluque/rsu-app` y `alonsoluque/rsu-web` están publicadas en Docker Hub (versión actual: `1.3`).
 
 ### Opción 1 · Docker en una PC (demostración)
 
@@ -124,17 +124,17 @@ Con `docker-compose.droplet.yml`: la base de datos no se publica, no hay phpMyAd
 
 ```bash
 cd /opt/wall-e
-grep -q '^RSU_IMAGE_TAG=' .env && sed -i 's/^RSU_IMAGE_TAG=.*/RSU_IMAGE_TAG=1.2/' .env || echo 'RSU_IMAGE_TAG=1.2' >> .env
+grep -q '^RSU_IMAGE_TAG=' .env && sed -i 's/^RSU_IMAGE_TAG=.*/RSU_IMAGE_TAG=1.3/' .env || echo 'RSU_IMAGE_TAG=1.3' >> .env
 docker compose pull && docker compose up -d
 ```
 
 Para construir y publicar las imágenes propias (cambie `alonsoluque` por su usuario de Docker Hub):
 
 ```bash
-docker build --target app -t alonsoluque/rsu-app:1.2 .
-docker build --target web -t alonsoluque/rsu-web:1.2 .
-docker push alonsoluque/rsu-app:1.2
-docker push alonsoluque/rsu-web:1.2
+docker build --target app -t alonsoluque/rsu-app:1.3 .
+docker build --target web -t alonsoluque/rsu-web:1.3 .
+docker push alonsoluque/rsu-app:1.3
+docker push alonsoluque/rsu-web:1.3
 ```
 
 ### Opción 3 · Instalación manual (PHP + MySQL)

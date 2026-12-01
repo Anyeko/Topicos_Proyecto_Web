@@ -114,7 +114,7 @@ class ProgrammingController extends Controller
         $assistants = $this->people(UserType::ASSISTANT);
 
         $ids = $programming->crew()->pluck('id')->merge($drivers->pluck('id'))->merge($assistants->pluck('id'))->unique()->values()->all();
-        $marks = Attendance::presenceOn($programming->date, $ids);
+        $marks = Attendance::presenceOn($programming->date, $ids, $programming->schedule);
         $staff = $request->integer('staff');
 
         return view('admin.programmings.edit', [

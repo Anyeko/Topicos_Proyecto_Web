@@ -167,25 +167,57 @@ class DashboardTest extends ProgrammingTestCase
             ->assertJsonPath('items.1.schedule.timing.key', 'upcoming');
     }
 
-    public function test_someone_who_arrives_before_the_shift_starts_already_shows_as_present(): void
+    public function test_someone_who_arrives_within_the_tolerance_before_the_shift_starts_already_shows_as_present(): void
     {
         [$running, $upcoming] = $this->morningAndAfternoon();
-        $this->mark($upcoming, $upcoming->driver, '08:30');
+        $this->mark($upcoming, $upcoming->driver, '13:40');
 
         $this->board()
             ->assertJsonPath('items.1.state', 'pending')
             ->assertJsonPath('items.1.present', 1)
             ->assertJsonPath('items.1.missing', 0)
             ->assertJsonPath('items.1.crew.0.present', true)
-            ->assertJsonPath('items.1.crew.0.mark', ['state' => 'in', 'time' => '08:30'])
+            ->assertJsonPath('items.1.crew.0.mark', ['state' => 'in', 'time' => '13:40'])
             ->assertJsonPath('items.1.crew.1.present', null)
             ->assertJsonPath('totals.pending', 1);
+    }
+
+    public function test_a_mark_earlier_than_the_tolerance_does_not_count_for_the_shift(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+        $assistant = $upcoming->assistants->first();
+        $this->mark($upcoming, $upcoming->driver, '08:30');   // marcó en otro momento del día: no es de este turno
+        $this->mark($upcoming, $assistant, '13:29');          // un minuto antes de que abra la ventana (13:30)
+
+        $this->board()
+            ->assertJsonPath('items.1.state', 'pending')
+            ->assertJsonPath('items.1.present', 0)
+            ->assertJsonPath('items.1.crew.0.present', null)
+            ->assertJsonPath('items.1.crew.0.mark', ['state' => 'none', 'time' => null])
+            ->assertJsonPath('items.1.crew.1.present', null);
+
+        $this->mark($upcoming, $assistant, '13:30');          // justo en el límite: ya vale
+
+        $this->board()->assertJsonPath('items.1.present', 1)->assertJsonPath('items.1.crew.1.present', true);
+    }
+
+    public function test_an_early_mark_shows_the_shift_as_incomplete_once_it_has_started(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+        $this->attend($upcoming, null, '09:00');              // los dos marcaron, pero muy temprano para el turno de las 14:00
+
+        $this->travelTo(Carbon::parse(self::DAY . ' 14:30:00'));
+
+        $this->board()
+            ->assertJsonPath('items.1.state', 'incomplete')
+            ->assertJsonPath('items.1.missing', 2)
+            ->assertJsonPath('items.1.crew.0.present', false);
     }
 
     public function test_a_shift_that_has_not_started_is_complete_once_everyone_already_arrived(): void
     {
         [$running, $upcoming] = $this->morningAndAfternoon();
-        $this->attend($upcoming, null, '08:30');
+        $this->attend($upcoming, null, '13:40');
 
         $this->board()->assertJsonPath('items.1.state', 'complete')->assertJsonPath('items.1.present', 2)->assertJsonPath('totals.pending', 0);
     }

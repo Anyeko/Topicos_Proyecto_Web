@@ -37,9 +37,9 @@ class DriverController extends Controller
     public function attendance(Request $request, Programming $programming): JsonResponse
     {
         abort_unless($programming->driver_id === $request->user()->id, 404);
-        $programming->load(['driver.usertype', 'assistants.usertype']);
+        $programming->load(['driver.usertype', 'assistants.usertype', 'schedule']);
         $crew = $programming->crew();
-        $presence = Attendance::presenceOn($programming->date, $crew->pluck('id')->all());
+        $presence = Attendance::presenceOn($programming->date, $crew->pluck('id')->all(), $programming->schedule);
         $people = $crew->values()->map(fn ($person, $i) => ['id' => $person->id, 'name' => $person->full_name, 'role' => $i === 0 ? 'Conductor' : 'Ayudante', 'presence' => $presence[$person->id] ?? ['state' => 'none', 'time' => null, 'since' => null]])->all();
         return response()->json(['data' => ['can_start' => collect($people)->every(fn ($p) => $p['presence']['state'] === 'in'), 'crew' => $people]]);
     }

@@ -37,6 +37,21 @@ class TourStartTest extends ApiTestCase
         $this->assertSame(0, Tour::count());
     }
 
+    public function test_a_mark_made_long_before_the_shift_does_not_let_the_tour_start(): void
+    {
+        [$programming, $driver] = $this->scheduledFor();           // turno de la mañana: 04:00 – 12:00
+        $this->attend($programming, null, '03:29');                // la ventana abre a las 03:30
+
+        $this->asDriver($driver)->postJson($this->startUrl($programming))
+            ->assertStatus(422)->assertJsonPath('message', "Falta marcar asistencia: {$driver->full_name}, {$programming->assistants->first()->full_name}.");
+
+        $this->assertSame(0, Tour::count());
+
+        $this->attend($programming, null, '03:30');                // justo en el límite: ya vale
+
+        $this->asDriver($driver)->postJson($this->startUrl($programming))->assertCreated();
+    }
+
     public function test_a_refusal_only_carries_the_message_even_in_debug_mode(): void
     {
         config(['app.debug' => true]);

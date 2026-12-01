@@ -23,7 +23,8 @@ class TourRules
      */
     public static function presence(Programming $programming): array
     {
-        return Attendance::presenceOn($programming->date, $programming->crew()->pluck('id')->all());
+        // Solo valen las marcaciones desde 30 minutos antes de que empiece el turno de la programación.
+        return Attendance::presenceOn($programming->date, $programming->crew()->pluck('id')->all(), $programming->schedule);
     }
 
     /**

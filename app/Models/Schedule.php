@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -81,6 +82,15 @@ class Schedule extends Model
         $to = (int) substr($end, 0, 2) * 60 + (int) substr($end, 3, 2);
 
         return $from < $to ? [[$from, $to]] : [[$from, 1440], [0, $to]];
+    }
+
+    /**
+     * Desde cuándo valen las marcaciones de este turno en un día: {@see Attendance::EARLY_MINUTES} minutos antes de que
+     * empiece. Una marcación anterior (por ejemplo a las 13:00 para un turno de las 18:00) no cuenta para este turno.
+     */
+    public function attendanceOpensAt(CarbonInterface $day): Carbon
+    {
+        return Carbon::parse($day->toDateString() . ' ' . $this->time_start_short)->subMinutes(Attendance::EARLY_MINUTES);
     }
 
     /** Turno que corresponde a una hora, o null si ningún turno la cubre. */

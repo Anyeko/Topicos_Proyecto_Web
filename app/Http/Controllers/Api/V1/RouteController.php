@@ -18,8 +18,8 @@ class RouteController extends Controller
         abort_unless($programming->driver_id === $request->user()->id, 404);
         if ($programming->date->toDateString() !== now()->toDateString()) return response()->json(['message' => 'Solo se puede iniciar el recorrido de hoy.'], 422);
         if ($programming->status === Programming::FINISHED) return response()->json(['message' => 'La programación ya fue finalizada.'], 422);
-        $crew = $programming->load(['driver', 'assistants'])->crew();
-        $presence = Attendance::presenceOn($programming->date, $crew->pluck('id')->all());
+        $crew = $programming->load(['driver', 'assistants', 'schedule'])->crew();
+        $presence = Attendance::presenceOn($programming->date, $crew->pluck('id')->all(), $programming->schedule);
         if (! $crew->every(fn ($p) => ($presence[$p->id]['state'] ?? 'none') === 'in')) return response()->json(['message' => 'Todo el personal debe estar presente antes de iniciar el recorrido.'], 422);
         $route = RouteSession::where('programming_id', $programming->id)->first();
         if ($route?->status === RouteSession::IN_PROGRESS) return response()->json(['data' => $route->load('points'), 'message' => 'El recorrido ya está en curso.']);

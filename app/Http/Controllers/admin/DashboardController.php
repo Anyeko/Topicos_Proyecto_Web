@@ -15,7 +15,9 @@ use Illuminate\Support\Carbon;
 /**
  * Dashboard: el monitoreo de un día (hoy por defecto). Cada programación del día está «completa» si todo su personal (el
  * conductor y los ayudantes) está presente, y entonces la zona puede iniciar su recorrido; si falta alguien está «incompleta».
- * Una persona está presente mientras su última marcación del día sea una entrada: si marcó su salida deja de estarlo. Mientras el
+ * Una persona está presente mientras su última marcación del día sea una entrada: si marcó su salida deja de estarlo. Solo valen
+ * las marcaciones desde 30 minutos antes de que empiece el turno de la programación ({@see Attendance::EARLY_MINUTES}): quien marcó
+ * a las 13:00 no está presente para un turno de las 18:00. Mientras el
  * turno de una programación no empieza (un día futuro, u hoy antes de su hora de inicio) nadie cuenta como falta: queda «por
  * iniciar», y solo se marca como presente a quien ya llegó. Desde el
  * detalle de una programación se cambia a una persona con «Cambiar», que abre el editor de Programación con ella preseleccionada.
@@ -48,7 +50,7 @@ class DashboardController extends Controller
         $future = $this->isFuture($programming->date);
         $notStarted = $this->notStarted($programming->date, $programming->schedule);
 
-        $presence = Attendance::presenceOn($programming->date, $programming->crew()->pluck('id')->all());
+        $presence = Attendance::presenceOn($programming->date, $programming->crew()->pluck('id')->all(), $programming->schedule);
 
         $crew = $programming->crew()->map(fn (User $person) => [
             'user' => $person,
@@ -86,9 +88,9 @@ class DashboardController extends Controller
                 fn (Programming $a, Programming $b) => strcmp($a->zone->name, $b->zone->name),
             ])->values();
 
-        $presence = Attendance::presenceOn($date, $rows->flatMap(fn (Programming $row) => $row->crew()->pluck('id'))->unique()->all());
-
-        $items = $rows->map(function (Programming $row) use ($future, $presence, $date) {
+        $items = $rows->map(function (Programming $row) use ($future, $date) {
+            // La asistencia se lee por programación: solo valen las marcaciones desde 30 min antes del inicio de su turno.
+            $presence = Attendance::presenceOn($date, $row->crew()->pluck('id')->all(), $row->schedule);
             $finished = $row->isFinished();
             // Hoy, un turno que todavía no llega a su hora de inicio se trata como un día futuro: nadie cuenta como falta.
             $notStarted = $this->notStarted($date, $row->schedule);
