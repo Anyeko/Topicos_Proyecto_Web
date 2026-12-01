@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Recorridos | Sistema RSU')
+@section('title', 'Recorridos')
 
 @section('plugins.Datatables', true)
 
@@ -112,4 +112,5 @@
             });
         });
     </script>
+    @include('admin.partials.auto-refresh')
 @stop

@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Recorrido #' . $tour->id . ' | Sistema RSU')
+@section('title', 'Recorrido #' . $tour->id)
 
 @section('plugins.Leaflet', true)
 
@@ -83,7 +83,7 @@
                     <ul class="tr-list">
                         @foreach ($crew as $person)
                             <li>
-                                <span class="tr-ico"><i class="bi {{ $person->id === $programming->driver_id ? 'bi-steering-wheel' : 'bi-person' }}"></i></span>
+                                <span class="tr-ico"><i class="bi {{ $person->id === $programming->driver_id ? 'bi-person-badge' : 'bi-person' }}"></i></span>
                                 <span>{{ $person->full_name }}<small>{{ $person->id === $programming->driver_id ? 'Conductor' : 'Ayudante' }}</small></span>
                             </li>
                         @endforeach
@@ -251,11 +251,28 @@
                     + '</div>';
             }
 
-            data.incidents.forEach(function (i) {
-                if (i.lat === null || i.lng === null) { return; }
+            function addIncidentMarker(i) {
+                if (i.lat === null || i.lng === null || incidentMarkers[i.id]) { return; }
                 incidentMarkers[i.id] = L.marker([i.lat, i.lng], { icon: pin('pin-inc', 'bi-exclamation-triangle-fill'), zIndexOffset: 600 })
                     .bindPopup(incidentPopup(i), { minWidth: 200 }).addTo(incidentLayer);
-            });
+            }
+
+            data.incidents.forEach(addIncidentMarker);
+
+            // Una incidencia que el conductor reporta con el recorrido abierto: se agrega a la lista y al mapa sin recargar la página.
+            function addIncidentRow(i) {
+                if (document.getElementById('incident-' + i.id)) { return; }
+                $('#trIncidents .tr-empty-row').remove();
+                $('#trIncidents').append(
+                    '<li id="incident-' + i.id + '" class="is-new"><span class="tr-ico is-inc"><i class="bi bi-exclamation-triangle-fill"></i></span><span>'
+                    + '<b>' + esc(i.label) + '</b><small>' + esc(i.time)
+                    + (i.lat !== null && i.lng !== null ? ' · <a href="#" class="js-focus-incident" data-id="' + i.id + '">Ver dónde ocurrió</a>' : '') + '</small>'
+                    + (i.note ? '<span>' + esc(i.note) + '</span>' : '')
+                    + (i.photo ? '<a href="' + i.photo + '" target="_blank" rel="noopener"><img class="inc-thumb" loading="lazy" alt="Foto de la incidencia" src="' + i.photo + '"></a>' : '')
+                    + '</span></li>'
+                );
+                addIncidentMarker(i);
+            }
 
             function focusIncident(id) {
                 const marker = incidentMarkers[id];
@@ -307,7 +324,8 @@
                         $('#stDistance').text(km(r.distance_m));
                         $('#stPoints').text(r.points_total);
                         $('#stInside').text(r.inside_pct === null ? '—' : r.inside_pct + ' %');
-                        $('#stIncidents').text(r.incidents_total);
+                        $('#stIncidents').text(r.incidents_total).closest('.tr-stat').toggleClass('is-warn', r.incidents_total > 0);
+                        (r.incidents || []).forEach(addIncidentRow);
                         $('#stUpdated').text(r.updated_at);
                     });
                 };

@@ -21,6 +21,20 @@ return [
         'timeout' => (int) env('HOLIDAYS_API_TIMEOUT', 8),
     ],
 
+    // Notificaciones push a la app del vecino (Firebase Cloud Messaging, API HTTP v1). Sin «credentials» no se envía nada: el sistema
+    // funciona igual y las notificaciones quedan apagadas. Ver «Notificaciones push (Firebase)» en el README.
+    'fcm' => [
+        // Ruta del JSON de la cuenta de servicio de Firebase (relativa a la carpeta del proyecto, o absoluta). Es un secreto: no se sube a git.
+        'credentials' => env('FCM_CREDENTIALS'),
+        // Opcional: si no se indica se lee del propio JSON de la cuenta de servicio.
+        'project_id' => env('FCM_PROJECT_ID'),
+        // Se antepone al nombre de los temas por zona. Vacío en producción; en otro entorno (local, pruebas) lleva el nombre del entorno
+        // para que una prueba hecha en una PC no avise a los vecinos reales.
+        'topic_prefix' => env('FCM_TOPIC_PREFIX'),
+        // Segundos máximos de espera a Google por cada llamada.
+        'timeout' => (int) env('FCM_TIMEOUT', 5),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

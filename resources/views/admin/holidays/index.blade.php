@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Feriados | Sistema RSU')
+@section('title', 'Feriados')
 
 @section('plugins.Datatables', true)
 

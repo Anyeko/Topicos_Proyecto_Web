@@ -164,7 +164,7 @@ class TourController extends Controller
     {
         $request->validate(['after' => ['nullable', 'integer', 'min:0']]);
 
-        $tour->load(['programming.zone.coords', 'pauses']);
+        $tour->load(['programming.zone.coords', 'pauses', 'incidents']);
 
         $polygon = $tour->programming->zone->points();
         $after = (int) $request->query('after', 0);
@@ -188,7 +188,8 @@ class TourController extends Controller
             'points_total' => $total,
             'distance_m' => $tour->isFinished() ? (int) $tour->distance_m : RouteMetrics::distanceMeters($tour),
             'inside_pct' => $total > 0 && count($polygon) >= 3 ? (int) round(100 * ($total - count($outside)) / $total) : null,
-            'incidents_total' => $tour->incidents()->count(),
+            'incidents_total' => $tour->incidents->count(),
+            'incidents' => $tour->incidents->map(fn (Incident $incident) => $this->incidentRow($incident))->values()->all(),
             'updated_at' => now()->format('H:i:s'),
         ]);
     }

@@ -138,6 +138,87 @@ class DashboardTest extends ProgrammingTestCase
             ->assertJsonPath('items.0.crew.0.present', null);
     }
 
+    /** Hoy a las 10:00, con un grupo del turno de la mañana (ya en curso) y otro de la tarde (14:00, todavía no empieza). */
+    private function morningAndAfternoon(): array
+    {
+        $this->travelTo(Carbon::parse(self::DAY . ' 10:00:00'));
+        $afternoon = $this->schedule('Tarde', '14:00', '18:00');
+
+        $running = $this->group();
+        $upcoming = $this->group(['zone_id' => $this->zone('Zona Sur')->id, 'vehicle_id' => $this->vehicle(3)->id, 'schedule_id' => $afternoon->id]);
+
+        return [$this->programming($running, self::DAY), $this->programming($upcoming, self::DAY)];
+    }
+
+    public function test_a_shift_that_has_not_started_today_does_not_count_anyone_as_missing(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+
+        $this->board()
+            ->assertJsonPath('totals', ['programmings' => 2, 'complete' => 0, 'incomplete' => 1, 'pending' => 1, 'missing' => 2])
+            ->assertJsonPath('items.0.state', 'incomplete')
+            ->assertJsonPath('items.0.missing', 2)
+            ->assertJsonPath('items.1.state', 'pending')
+            ->assertJsonPath('items.1.missing', 0)
+            ->assertJsonPath('items.1.present', 0)
+            ->assertJsonPath('items.1.total', 2)
+            ->assertJsonPath('items.1.crew.0.present', null)
+            ->assertJsonPath('items.1.crew.1.present', null)
+            ->assertJsonPath('items.1.schedule.timing.key', 'upcoming');
+    }
+
+    public function test_someone_who_arrives_before_the_shift_starts_already_shows_as_present(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+        $this->mark($upcoming, $upcoming->driver, '08:30');
+
+        $this->board()
+            ->assertJsonPath('items.1.state', 'pending')
+            ->assertJsonPath('items.1.present', 1)
+            ->assertJsonPath('items.1.missing', 0)
+            ->assertJsonPath('items.1.crew.0.present', true)
+            ->assertJsonPath('items.1.crew.0.mark', ['state' => 'in', 'time' => '08:30'])
+            ->assertJsonPath('items.1.crew.1.present', null)
+            ->assertJsonPath('totals.pending', 1);
+    }
+
+    public function test_a_shift_that_has_not_started_is_complete_once_everyone_already_arrived(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+        $this->attend($upcoming, null, '08:30');
+
+        $this->board()->assertJsonPath('items.1.state', 'complete')->assertJsonPath('items.1.present', 2)->assertJsonPath('totals.pending', 0);
+    }
+
+    public function test_the_same_shift_counts_as_missing_once_it_has_started(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+
+        $this->travelTo(Carbon::parse(self::DAY . ' 14:30:00'));
+
+        $this->board()
+            ->assertJsonPath('items.1.state', 'incomplete')
+            ->assertJsonPath('items.1.missing', 2)
+            ->assertJsonPath('items.1.crew.0.present', false)
+            ->assertJsonPath('totals.pending', 0);
+    }
+
+    public function test_the_detail_of_a_shift_that_has_not_started_does_not_show_absences(): void
+    {
+        [$running, $upcoming] = $this->morningAndAfternoon();
+
+        $this->get("/admin/dashboard/{$upcoming->id}")
+            ->assertOk()
+            ->assertSee('Por iniciar')
+            ->assertSee('Su turno aún no empieza')
+            ->assertSee('El turno empieza a las 14:00')
+            ->assertDontSee('Sin asistencia', false)
+            ->assertDontSee('is-absent', false)
+            ->assertSee('dd-change', false);
+
+        $this->get("/admin/dashboard/{$running->id}")->assertOk()->assertSee('Sin asistencia')->assertSee('Incompleta');
+    }
+
     public function test_only_the_programmings_of_that_day_are_shown(): void
     {
         $group = $this->group();

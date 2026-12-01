@@ -22,17 +22,36 @@ class RouteMetrics
     public const JITTER_M = 100.0;
 
     /**
-     * Cuánto debe alejarse el vehículo del último punto guardado para que se registre otro. Parado (o avanzando menos que esto) el GPS
-     * entrega la misma posición una y otra vez, con variaciones de uno o dos metros: guardarlas solo llena la tabla sin cambiar la
-     * ruta. Con 0 solo se descartarían las coordenadas idénticas.
+     * Lo mínimo que debe alejarse el vehículo del último punto guardado para que se registre otro (sin dato de precisión, es el umbral).
+     * Con 0 solo se descartarían las coordenadas idénticas.
      */
     public const MIN_MOVE_M = 3.0;
 
     /**
-     * Deja solo los puntos en que el vehículo cambió de lugar. Cada uno se compara con el último que SÍ se conserva (no con el
-     * anterior recibido), así que un avance lento acaba registrándose cuando suma {@see self::MIN_MOVE_M} y no se pierde.
+     * El GPS de un teléfono parado «camina» varios metros alrededor de su posición real (el error típico en la calle es de 5 a 15 m) y
+     * cada lectura cae a una distancia distinta de la anterior: con un umbral fijo de 3 m casi todas parecían movimiento. Por eso el
+     * umbral crece con el error que la propia lectura declara («accuracy»): la distancia entre dos lecturas independientes con error
+     * «a» pasa de {@see self::ACCURACY_FACTOR}·«a» en menos del 5 % de los casos, así que lo que quede por encima ya es movimiento.
+     */
+    public const ACCURACY_FACTOR = 2.5;
+
+    /** Tope del umbral por precisión: con un error enorme igual hay que registrar que el camión avanza. */
+    public const MAX_THRESHOLD_M = 30.0;
+
+    /**
+     * El teléfono mide la velocidad con el efecto Doppler del GPS, que es mucho más fiable que la posición: parado marca casi 0 aunque la
+     * posición «tiemble». Una lectura que dice ir por debajo de esta velocidad (m/s, unos 1,8 km/h) no es movimiento...
+     */
+    public const STOP_SPEED_MS = 0.5;
+
+    /** ...salvo que la posición esté a más de esta distancia del último punto guardado (un salto tan grande no es ruido). */
+    public const STOP_MAX_JUMP_M = 50.0;
+
+    /**
+     * Deja solo los puntos en que el vehículo cambió de lugar de verdad. Cada uno se compara con el último que SÍ se conserva (no con el
+     * anterior recibido), así que un avance lento acaba registrándose cuando suma el umbral ({@see self::threshold()}) y no se pierde.
      *
-     * @param  array<int, array{latitude: float|int|string, longitude: float|int|string, recorded_at: string}>  $rows  filas listas para guardar
+     * @param  array<int, array{latitude: float|int|string, longitude: float|int|string, recorded_at: string, accuracy?: float|int|string|null, speed?: float|int|string|null}>  $rows  filas listas para guardar
      * @param  object|null  $previous  el último punto ya guardado antes del primero del lote (con «latitude» y «longitude»), si lo hay
      * @return array<int, array{latitude: float|int|string, longitude: float|int|string, recorded_at: string}> en orden cronológico
      */
@@ -47,7 +66,7 @@ class RouteMetrics
         foreach ($rows as $row) {
             $here = [(float) $row['latitude'], (float) $row['longitude']];
 
-            if ($anchor !== null && self::distance($anchor[0], $anchor[1], $here[0], $here[1]) <= self::MIN_MOVE_M) {
+            if ($anchor !== null && ! self::hasMoved(self::distance($anchor[0], $anchor[1], $here[0], $here[1]), $row)) {
                 continue;
             }
 
@@ -56,6 +75,26 @@ class RouteMetrics
         }
 
         return $kept;
+    }
+
+    /** Cuánto debe alejarse un punto del último guardado para contar como movimiento, según el error que declara la lectura. */
+    public static function threshold(array $row): float
+    {
+        $accuracy = isset($row['accuracy']) ? (float) $row['accuracy'] : 0.0;
+
+        return max(self::MIN_MOVE_M, min($accuracy * self::ACCURACY_FACTOR, self::MAX_THRESHOLD_M));
+    }
+
+    /** ¿Esa distancia desde el último punto guardado es movimiento real y no el «temblor» del GPS? */
+    public static function hasMoved(float $meters, array $row): bool
+    {
+        if ($meters <= self::threshold($row)) {
+            return false;
+        }
+
+        $speed = $row['speed'] ?? null;
+
+        return ! ($speed !== null && (float) $speed < self::STOP_SPEED_MS && $meters < self::STOP_MAX_JUMP_M);
     }
 
     /** Distancia en metros entre dos coordenadas (fórmula de haversine, la misma que usa la app). */

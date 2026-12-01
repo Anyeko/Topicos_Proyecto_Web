@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Recorridos en vivo | Sistema RSU')
+@section('title', 'Recorridos en vivo')
 
 @section('plugins.Leaflet', true)
 

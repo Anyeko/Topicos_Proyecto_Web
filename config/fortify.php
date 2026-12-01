@@ -163,7 +163,8 @@ return [
 
     'features' => [
         Features::registration(),
-        Features::resetPasswords(),
+        // Sin «Features::resetPasswords()»: nadie recupera su clave por su cuenta (no hay «¿Olvidó su contraseña?»); la restablece el
+        // área de TI desde Usuarios.
         // Features::emailVerification(),
         Features::updateProfileInformation(),
         Features::updatePasswords(),

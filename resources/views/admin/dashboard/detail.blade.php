@@ -1,19 +1,21 @@
 {{--
     Detalle de una programación del dashboard (panel lateral): cómo está cada persona de la cuadrilla según su última marcación
     del día y un botón «Cambiar» en cada una, que abre el editor de Programación con esa persona ya elegida.
-    Variables: $programming y $crew (user, role, present, state [in|out|none|null], time, since). El JS está en admin.dashboard.index.
+    Variables: $programming y $crew (user, role, present, state [in|out|none|null], time, since); $future (día que no llega) y
+    $notStarted (día futuro, u hoy antes de la hora de inicio del turno: nadie cuenta como falta). El JS está en admin.dashboard.index.
 --}}
 @php
-    $future = $programming->date->copy()->startOfDay()->gt(now()->startOfDay());
     $finished = $programming->isFinished();
     // Cambiar al personal, el turno o el vehículo se hace en el editor de Programación: pide el permiso de editarla.
     $canChange = \App\Support\Permissions::allows(auth()->user(), 'admin.programmings.edit');
     $absent = $crew->filter(fn ($member) => $member['present'] === false)->count();
+    $waiting = $crew->filter(fn ($member) => $member['present'] === null)->count();
     $state = match (true) {
         $finished => ['state-done', 'Finalizada'],
         $future => ['state-planned', 'Por iniciar'],
-        $absent === 0 => ['state-done', 'Completa'],
-        default => ['dd-incomplete', 'Incompleta'],
+        $absent > 0 => ['dd-incomplete', 'Incompleta'],
+        $waiting > 0 => ['state-planned', 'Por iniciar'],
+        default => ['state-done', 'Completa'],
     };
     $initials = fn ($name) => mb_strtoupper(collect(explode(' ', trim($name)))->filter()->take(2)->map(fn ($word) => mb_substr($word, 0, 1))->implode(''));
 @endphp
@@ -53,7 +55,7 @@
                     @elseif ($finished)
                         <i class="bi bi-check-circle-fill"></i> Asistió
                     @else
-                        <i class="bi bi-hourglass-split"></i> Sin asistencias aún
+                        <i class="bi bi-hourglass-split"></i> {{ $future ? 'Sin asistencias aún' : 'Su turno aún no empieza' }}
                     @endif
                 </span>
                 @if (! $finished && $canChange)
@@ -69,6 +71,8 @@
         <p class="dd-note"><i class="bi bi-check-circle-fill"></i> El recorrido ya se hizo: la programación está finalizada y no se puede modificar.</p>
     @elseif ($future)
         <p class="dd-note"><i class="bi bi-info-circle-fill"></i> Esta programación es de un día que todavía no llega, así que aún no hay asistencias. Puede cambiar al personal con anticipación con «Cambiar».</p>
+    @elseif ($notStarted && $waiting > 0)
+        <p class="dd-note"><i class="bi bi-info-circle-fill"></i> El turno empieza a las {{ $programming->schedule->time_start_short }}: hasta esa hora nadie cuenta como falta. Puede cambiar al personal con anticipación con «Cambiar».</p>
     @elseif ($absent === 0)
         <p class="dd-note is-ok"><i class="bi bi-check-circle-fill"></i> Todo el personal está presente: la zona puede iniciar su recorrido.</p>
     @else

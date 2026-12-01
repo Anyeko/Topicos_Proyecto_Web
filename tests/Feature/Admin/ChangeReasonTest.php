@@ -130,8 +130,12 @@ class ChangeReasonTest extends ProgrammingTestCase
         $this->assertSame($total, ChangeReason::active()->count());
     }
 
-    public function test_the_menu_and_the_home_page_link_to_the_reasons(): void
+    public function test_the_side_menu_links_to_the_reasons(): void
     {
-        $this->get('/admin')->assertOk()->assertSee(route('admin.changereasons.index'), false)->assertSee('Motivos de cambio');
+        // El inicio ya no lista módulos: «Motivos» está en el sector «Gestión de cambios» del menú lateral.
+        $this->get('/admin')->assertOk()
+            ->assertSee(route('admin.changereasons.index'), false)
+            ->assertSee('Gestión de cambios')
+            ->assertSee('Motivos');
     }
 }

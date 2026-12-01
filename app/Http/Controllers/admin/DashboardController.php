@@ -15,7 +15,9 @@ use Illuminate\Support\Carbon;
 /**
  * Dashboard: el monitoreo de un día (hoy por defecto). Cada programación del día está «completa» si todo su personal (el
  * conductor y los ayudantes) está presente, y entonces la zona puede iniciar su recorrido; si falta alguien está «incompleta».
- * Una persona está presente mientras su última marcación del día sea una entrada: si marcó su salida deja de estarlo. Desde el
+ * Una persona está presente mientras su última marcación del día sea una entrada: si marcó su salida deja de estarlo. Mientras el
+ * turno de una programación no empieza (un día futuro, u hoy antes de su hora de inicio) nadie cuenta como falta: queda «por
+ * iniciar», y solo se marca como presente a quien ya llegó. Desde el
  * detalle de una programación se cambia a una persona con «Cambiar», que abre el editor de Programación con ella preseleccionada.
  */
 class DashboardController extends Controller
@@ -42,21 +44,28 @@ class DashboardController extends Controller
     public function show(Programming $programming)
     {
         $programming->load(['staffGroup', 'zone', 'schedule', 'vehicle', 'driver', 'assistants']);
+        $finished = $programming->isFinished();
         $future = $this->isFuture($programming->date);
+        $notStarted = $this->notStarted($programming->date, $programming->schedule);
 
         $presence = Attendance::presenceOn($programming->date, $programming->crew()->pluck('id')->all());
 
         $crew = $programming->crew()->map(fn (User $person) => [
             'user' => $person,
             'role' => $person->id === $programming->driver_id ? UserType::DRIVER : UserType::ASSISTANT,
-            // Una finalizada ya tuvo a todo su personal; en un día futuro todavía no hay asistencias.
-            'present' => $programming->isFinished() ? true : ($future ? null : $presence[$person->id]['state'] === 'in'),
-            'state' => $programming->isFinished() || $future ? null : $presence[$person->id]['state'],
+            'present' => $this->presentOf($finished, $future, $notStarted, $presence[$person->id]['state']),
+            // Antes de que empiece el turno, quien aún no marcó no está «sin asistencia»: todavía no se espera que haya llegado.
+            'state' => $finished || $future || ($notStarted && $presence[$person->id]['state'] === 'none') ? null : $presence[$person->id]['state'],
             'time' => $presence[$person->id]['time'],
             'since' => $presence[$person->id]['since'],
         ]);
 
-        return view('admin.dashboard.detail', ['programming' => $programming, 'crew' => $crew]);
+        return view('admin.dashboard.detail', [
+            'programming' => $programming,
+            'crew' => $crew,
+            'future' => $future,
+            'notStarted' => $notStarted,
+        ]);
     }
 
     // ---- Piezas internas ------------------------------------------------------------------------------------------
@@ -81,14 +90,16 @@ class DashboardController extends Controller
 
         $items = $rows->map(function (Programming $row) use ($future, $presence, $date) {
             $finished = $row->isFinished();
+            // Hoy, un turno que todavía no llega a su hora de inicio se trata como un día futuro: nadie cuenta como falta.
+            $notStarted = $this->notStarted($date, $row->schedule);
 
             $crew = $row->crew()->map(fn (User $person) => [
                 'id' => $person->id,
                 'name' => $person->full_name,
                 'role' => $person->id === $row->driver_id ? 'driver' : 'assistant',
                 // Presente = su última marcación del día es una entrada (si marcó su salida, ya no lo está). Una programación
-                // finalizada ya tuvo a todo su personal; en un día futuro todavía no hay asistencias.
-                'present' => $finished ? true : ($future ? null : $presence[$person->id]['state'] === 'in'),
+                // finalizada ya tuvo a todo su personal; si el turno aún no empieza, quien no marcó queda «sin saber» (null).
+                'present' => $this->presentOf($finished, $future, $notStarted, $presence[$person->id]['state']),
                 // Qué marcó: in (entrada), out (salida) o none (nada), con la hora de su última marcación.
                 'mark' => $finished || $future ? null : ['state' => $presence[$person->id]['state'], 'time' => $presence[$person->id]['time']],
             ])->values();
@@ -98,8 +109,10 @@ class DashboardController extends Controller
             $state = match (true) {
                 $finished => 'finished',
                 $future => 'pending',
-                $missing === 0 => 'complete',
-                default => 'incomplete',
+                $missing > 0 => 'incomplete',
+                // Turno por empezar con alguien que aún no llega: se espera, no es falta. Si todos ya marcaron, está completa.
+                $crew->contains(fn (array $member) => $member['present'] === null) => 'pending',
+                default => 'complete',
             };
 
             return [
@@ -166,5 +179,27 @@ class DashboardController extends Controller
     private function isFuture(Carbon $date): bool
     {
         return $date->copy()->startOfDay()->gt(now()->startOfDay());
+    }
+
+    /** El turno aún no empieza: un día posterior a hoy, o hoy pero antes de la hora de inicio de su turno. */
+    private function notStarted(Carbon $date, Schedule $schedule): bool
+    {
+        return $this->isFuture($date) || ($date->isToday() && $this->timing($schedule)['key'] === 'upcoming');
+    }
+
+    /**
+     * Si una persona cuenta como presente: true / false, o null cuando todavía no se sabe. Gana su última marcación (una entrada
+     * la deja presente, aunque llegue antes de tiempo); si no, una programación finalizada ya tuvo a todo su personal, y mientras
+     * el turno no empieza quien no marcó queda en null en lugar de contar como falta.
+     */
+    private function presentOf(bool $finished, bool $future, bool $notStarted, string $markState): ?bool
+    {
+        return match (true) {
+            $finished => true,
+            $future => null,
+            $markState === 'in' => true,
+            $notStarted => null,
+            default => false,
+        };
     }
 }

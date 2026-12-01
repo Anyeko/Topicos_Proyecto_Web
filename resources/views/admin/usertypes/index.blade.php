@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Tipos de personal | Sistema RSU')
+@section('title', 'Tipos de personal')
 
 @section('plugins.Datatables', true)
 

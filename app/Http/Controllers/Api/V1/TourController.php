@@ -13,6 +13,7 @@ use App\Models\Tour;
 use App\Models\TourPause;
 use App\Models\TourPoint;
 use App\Models\User;
+use App\Support\Push\TruckProximity;
 use App\Support\RouteMetrics;
 use App\Support\TourFinisher;
 use App\Support\TourRules;
@@ -145,7 +146,15 @@ class TourController extends Controller
 
         $tour->touch();
 
-        return response()->json(['stored' => $moved === [] ? 0 : TourPoint::insertOrIgnore($moved)], 201);
+        $stored = $moved === [] ? 0 : TourPoint::insertOrIgnore($moved);
+
+        // Con el punto más reciente se revisa a qué vecinos hay que avisarles que el camión se acerca (después de responder).
+        if ($moved !== []) {
+            $latest = end($moved);
+            TruckProximity::watch($tour, (float) $latest['latitude'], (float) $latest['longitude']);
+        }
+
+        return response()->json(['stored' => $stored], 201);
     }
 
     /**

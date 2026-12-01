@@ -44,7 +44,7 @@ function massDirty() {
     $('#btnSaveMass').prop('disabled', true);
     $('#btnSaveValid').prop('hidden', true);
     $('#massGrid .mass-card').removeClass('is-ok is-bad');
-    $('#massGrid select').removeClass('is-valid is-invalid');
+    $('#massGrid select, #massGrid .picker-input').removeClass('is-valid is-invalid');
     $('#massGrid .slot-note').attr('class', 'slot-note').text(idleText());
     $('#massGeneral').prop('hidden', true);
 
@@ -97,21 +97,97 @@ function loadHolidays() {
 }
 
 // ---- Resultado de la validación ------------------------------------------------------------------------------------
-// Bajo cada selector de personal: si esa persona puede salir en esas fechas o por qué no.
-function paintSlot($select, status) {
+// Bajo cada puesto de personal: si esa persona puede salir en esas fechas o por qué no.
+function paintSlot($slot, status) {
+    const $note = $slot.find('.slot-note');
+    const $input = $slot.find('.picker-input');
+    $input.removeClass('is-valid is-invalid');
+
+    if (!$slot.find('.picker-value').val()) {
+        $note.attr('class', 'slot-note').text('Sin asignar');
+    } else if (status && status.errors.length) {
+        $input.addClass('is-invalid');
+        $note.attr('class', 'slot-note is-bad').html(status.errors.slice(0, 2).map(esc).join('<br>'));
+    } else {
+        $input.addClass('is-valid');
+        $note.attr('class', 'slot-note is-ok').text('Disponible en esas fechas');
+    }
+}
+
+// Bajo el selector de vehículo: si ese vehículo sirve para esas fechas (disponible, libre en el turno y con capacidad para el personal).
+function paintVehicle($card, vehicle) {
+    const $select = $card.find('select.mc-vehicle');
     const $note = $select.next('.slot-note');
     $select.removeClass('is-valid is-invalid');
 
-    if (!$select.val()) {
-        $note.attr('class', 'slot-note').text('Sin asignar');
-    } else if (status && status.errors.length) {
+    if (vehicle && vehicle.errors.length) {
         $select.addClass('is-invalid');
-        $note.attr('class', 'slot-note is-bad').html(status.errors.slice(0, 2).map(esc).join('<br>'));
+        $note.attr('class', 'slot-note is-bad').html(vehicle.errors.slice(0, 2).map(esc).join('<br>'));
     } else {
         $select.addClass('is-valid');
         $note.attr('class', 'slot-note is-ok').text('Disponible en esas fechas');
     }
 }
+
+// Al cambiar de vehículo los puestos de ayudante se ajustan a su capacidad (1 conductor + capacidad - 1 ayudantes). Un puesto ya
+// elegido no se quita: si sobran, la validación avisa que el vehículo no admite tantas personas.
+function syncAssistantSlots($card) {
+    const capacity = Number($card.find('select.mc-vehicle option:selected').data('capacity')) || 0;
+    const $box = $card.find('.mc-assistants');
+    const filled = $box.find('.mc-slot').filter(function () { return $(this).find('.picker-value').val() !== ''; }).length;
+    const target = Math.max(capacity - 1, filled, 0);
+    const group = $card.data('id');
+
+    while ($box.find('.mc-slot').length > target) {
+        const $last = $box.find('.mc-slot').last();
+        if ($last.find('.picker-value').val()) {
+            break;
+        }
+        $last.remove();
+    }
+
+    while ($box.find('.mc-slot').length < target) {
+        const index = $box.find('.mc-slot').length;
+        $box.append($($('#massAssistantTemplate').html().replace(/__g__/g, group).replace(/__n__/g, index + 1).replace(/__i__/g, index)));
+    }
+
+    $box.find('.mc-slot').each(function (index) {
+        $(this).find('.mc-label').text('Ayudante ' + (index + 1) + ':');
+        $(this).find('.slot-note').attr('data-slot', 'assistant-' + index);
+    });
+}
+
+// El buscador de personal pide solo a quien está libre en las fechas elegidas, según los días de trabajo del grupo; deja fuera a quienes
+// ya están en otro puesto de la misma tarjeta y a quienes ya están en otra tarjeta de la misma tanda con el mismo turno y algún día en
+// común (esos se pisarían seguro; con otro turno lo decide la validación, que conoce las horas).
+window.pickerContext = function ($picker) {
+    const $card = $picker.closest('.mass-card');
+
+    if (!$card.length || !datesSet()) {
+        return {};
+    }
+
+    const own = $picker.find('.picker-value').val();
+    const days = $card.data('days') || [];
+    const taken = $card.find('.picker-value').map(function () { return $(this).val(); }).get();
+
+    $('#massGrid .mass-card').not($card).not('.is-removed, .is-hidden').each(function () {
+        const $other = $(this);
+        const shared = ($other.data('days') || []).some(function (day) { return days.indexOf(day) !== -1; });
+
+        if (shared && String($other.data('schedule')) === String($card.data('schedule'))) {
+            $other.find('.picker-value').each(function () { taken.push($(this).val()); });
+        }
+    });
+
+    return {
+        from: $('#massForm [name="start_date"]').val(),
+        to: $('#massForm [name="end_date"]').val(),
+        days: days,
+        include_holidays: $('#holidayInputs input').map(function () { return $(this).val(); }).get(),
+        exclude: taken.filter(function (id) { return id !== '' && id !== own; }),
+    };
+};
 
 function renderMass(plan) {
     const $banner = $('#massBanner');
@@ -139,9 +215,10 @@ function renderMass(plan) {
         });
 
         $card.addClass(group.ok ? 'is-ok' : 'is-bad');
-        $card.find('select.mc-person').each(function () {
-            paintSlot($(this), byId[$(this).val()]);
+        $card.find('.mc-slot').each(function () {
+            paintSlot($(this), byId[$(this).find('.picker-value').val()]);
         });
+        paintVehicle($card, group.crew.vehicle);
 
         if (!group.ok) {
             bad++;
@@ -268,11 +345,38 @@ $(document).on('click', '#massShifts button', function () {
     massDirty();
 });
 
+// Qué tenía el grupo al quitarlo (vehículo, conductor y ayudantes elegidos), para seguir viéndolo en la tarjeta atenuada.
+function removedSummary($card) {
+    const vehicle = $card.find('select.mc-vehicle option:selected').text().replace(/\s*\(Capacidad:.*\)$/, '');
+    const driver = $card.find('.mc-slot[data-kind="driver"] .picker-input').val();
+    const assistants = $card.find('.mc-slot[data-kind="assistant"] .picker-input').map(function () { return $(this).val(); }).get().filter(Boolean);
+
+    return [
+        vehicle ? '<div><b>Vehículo:</b> ' + esc(vehicle) + '</div>' : '',
+        '<div><b>Conductor:</b> ' + esc(driver || 'Sin asignar') + '</div>',
+        '<div><b>Ayudantes:</b> ' + esc(assistants.length ? assistants.join(', ') : 'Sin asignar') + '</div>',
+    ].join('');
+}
+
 $(document).on('click', '#massGrid .mc-remove', function () {
-    const $card = $(this).closest('.mass-card').addClass('is-removed');
+    const $card = $(this).closest('.mass-card');
+
+    $card.find('.mc-removed-summary').html(removedSummary($card));
+    $card.addClass('is-removed');
     setCardActive($card, false);
     refreshCount();
     massDirty();
+});
+
+// Restaurar un solo grupo: vuelve con lo que tenía y hay que validar de nuevo.
+$(document).on('click', '#massGrid .mc-restore', function () {
+    $(this).closest('.mass-card').removeClass('is-removed');
+    applyShiftFilter();
+    massDirty();
+});
+
+$(document).on('change', '#massGrid select.mc-vehicle', function () {
+    syncAssistantSlots($(this).closest('.mass-card'));
 });
 
 $(document).on('click', '#btnRestore', function () {

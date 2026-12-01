@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Vacaciones | Sistema RSU')
+@section('title', 'Vacaciones')
 
 @section('plugins.Datatables', true)
 

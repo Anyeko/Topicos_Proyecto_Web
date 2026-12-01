@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Los recorridos de la zona del ciudadano: el historial de los que ya terminaron (con cómo los calificaron los vecinos), el seguimiento
@@ -21,6 +22,12 @@ use Illuminate\Http\Request;
 class TourController extends Controller
 {
     use RefusesRequests;
+
+    /**
+     * Segundos que se guarda la respuesta de un recorrido EN VIVO: todos los vecinos de la zona que miran el mismo camión comparten una
+     * sola consulta a la base de datos cada tantos segundos, en vez de una por vecino y por consulta de la app.
+     */
+    public const LIVE_CACHE_SECONDS = 5;
 
     /** Los recorridos finalizados de un mes (el actual por defecto), del más reciente al más antiguo, con su calificación promedio. */
     public function index(Request $request): JsonResponse
@@ -64,17 +71,36 @@ class TourController extends Controller
     }
 
     /**
-     * El recorrido para seguirlo (en vivo o pasado). Con `after` (el número del último punto que la app ya tiene) responde solo con los
-     * puntos nuevos: así la app lo consulta cada pocos segundos sin volver a bajar toda la ruta.
+     * El recorrido para seguirlo.
+     *
+     * - **En vivo**: solo la posición actual del camión (la última que guardó la app del conductor), SIN la ruta (`points` va vacío).
+     *   Si muchos vecinos miran el mismo recorrido cada pocos segundos, bajarles a todos la ruta completa saturaría el servidor; así la
+     *   respuesta es pequeña y, además, se comparte entre todos los de la zona durante unos segundos ({@see self::LIVE_CACHE_SECONDS}).
+     * - **Ya terminado** (el historial): la ruta que hizo. Se pide una sola vez al abrirlo, y con `after` (el número del último punto que
+     *   la app ya tiene) responde solo con los puntos nuevos.
      */
     public function show(Request $request, int $id): JsonResponse
     {
         $request->validate(['after' => ['nullable', 'integer', 'min:0']], [], ['after' => 'último punto']);
 
         $citizen = $this->citizen($request);
-        $tour = $this->visibleTour($citizen, $id);
 
-        return response()->json(['data' => (new TourFollowResource($tour, (int) $request->query('after', 0), $citizen))->resolve($request)]);
+        // Un recorrido en vivo ya consultado hace unos segundos se contesta sin tocar la base de datos (solo si es de SU zona).
+        $cached = Cache::get(self::liveKey($id));
+        if ($cached !== null && $cached['zone_id'] === $citizen->zone_id) {
+            return response()->json(['data' => $cached['data']]);
+        }
+
+        $tour = $this->visibleTour($citizen, $id);
+        $live = ! $tour->isFinished();
+
+        $data = (new TourFollowResource($tour, (int) $request->query('after', 0), $citizen, withRoute: ! $live))->resolve($request);
+
+        if ($live) {
+            Cache::put(self::liveKey($id), ['zone_id' => $tour->programming->zone_id, 'data' => $data], now()->addSeconds(self::LIVE_CACHE_SECONDS));
+        }
+
+        return response()->json(['data' => $data]);
     }
 
     /**
@@ -107,6 +133,11 @@ class TourController extends Controller
         return response()->json(['data' => TourFollowResource::ratingOf($tour, $citizen)], $rating->wasRecentlyCreated ? 201 : 200);
     }
 
+    private static function liveKey(int $tourId): string
+    {
+        return "citizen-tour-live:{$tourId}";
+    }
+
     /** El ciudadano con la sesión abierta; sin zona no hay nada que mostrar. */
     private function citizen(Request $request): Citizen
     {
@@ -123,7 +154,7 @@ class TourController extends Controller
     {
         return Tour::query()
             ->whereHas('programming', fn (Builder $query) => $query->where('zone_id', $citizen->zone_id))
-            ->with(['programming.zone.district', 'programming.zone.province', 'programming.zone.coords', 'programming.schedule', 'programming.vehicle', 'programming.driver', 'programming.assistants', 'pauses'])
+            ->with(['programming.zone.district', 'programming.zone.province', 'programming.zone.coords', 'programming.schedule', 'programming.vehicle', 'pauses'])
             ->findOrFail($id);
     }
 }

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Programming;
 use App\Models\ProgrammingChange;
 use App\Models\Tour;
+use App\Support\Push\PushNotifier;
 use Illuminate\Support\Facades\DB;
 
 /** Cierra un recorrido y, con él, la programación (lo hace el conductor desde la app o el panel si no pudo). */
@@ -16,7 +17,7 @@ class TourFinisher
      */
     public static function finish(Tour $tour, string $observation): Tour
     {
-        return DB::transaction(function () use ($tour, $observation) {
+        $finished = DB::transaction(function () use ($tour, $observation) {
             $now = now();
 
             // Antes de medir: los saltos sueltos del GPS (una primera lectura de otro lugar, por ejemplo) no son parte de la ruta.
@@ -38,5 +39,10 @@ class TourFinisher
 
             return $tour->refresh();
         });
+
+        // Los vecinos de la zona reciben «recorrido terminado» (después de responder y solo si Firebase está configurado).
+        PushNotifier::tourFinished($finished);
+
+        return $finished;
     }
 }

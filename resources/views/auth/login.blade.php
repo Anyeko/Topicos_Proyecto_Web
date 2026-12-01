@@ -4,7 +4,7 @@
             <x-authentication-card-logo />
         </x-slot>
 
-        <h1>Ingreso al sistema</h1>
+        <h1>Ingreso a {{ config('app.name') }}</h1>
         <p class="auth-sub">Use su correo y su contraseña para continuar con su trabajo.</p>
 
         @if ($errors->any())
@@ -38,9 +38,6 @@
                     <span>{{ __('Remember me') }}</span>
                 </label>
 
-                @if (Route::has('password.request'))
-                    <a href="{{ route('password.request') }}">{{ __('Forgot your password?') }}</a>
-                @endif
             </div>
 
             <button type="submit" class="auth-submit">{{ __('Log in') }}</button>

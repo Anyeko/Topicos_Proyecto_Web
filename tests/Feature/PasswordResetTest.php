@@ -3,92 +3,42 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
-use Laravel\Fortify\Features;
 use Tests\TestCase;
 
+/**
+ * Nadie recupera su clave desde el ingreso: la restablece el área de TI. No hay enlace «¿Olvidó su contraseña?» ni pantallas ni rutas
+ * de recuperación.
+ */
 class PasswordResetTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_reset_password_link_screen_can_be_rendered(): void
+    public function test_the_login_screen_has_no_forgot_password_link(): void
     {
-        if (! Features::enabled(Features::resetPasswords())) {
-            $this->markTestSkipped('Password updates are not enabled.');
-        }
-
-        $response = $this->get('/forgot-password');
-
-        $response->assertStatus(200);
+        $this->get('/login')->assertOk()
+            ->assertDontSee('Forgot your password?')
+            ->assertDontSee('Olvid')
+            ->assertDontSee('forgot-password', false);
     }
 
-    public function test_reset_password_link_can_be_requested(): void
+    public function test_the_password_recovery_screens_do_not_exist(): void
     {
-        if (! Features::enabled(Features::resetPasswords())) {
-            $this->markTestSkipped('Password updates are not enabled.');
-        }
-
-        Notification::fake();
-
-        $user = User::factory()->create();
-
-        $this->post('/forgot-password', [
-            'email' => $user->email,
-        ]);
-
-        Notification::assertSentTo($user, ResetPassword::class);
+        $this->get('/forgot-password')->assertNotFound();
+        $this->get('/reset-password/un-token')->assertNotFound();
     }
 
-    public function test_reset_password_screen_can_be_rendered(): void
+    public function test_a_reset_link_cannot_be_requested_nor_used(): void
     {
-        if (! Features::enabled(Features::resetPasswords())) {
-            $this->markTestSkipped('Password updates are not enabled.');
-        }
-
         Notification::fake();
-
         $user = User::factory()->create();
 
-        $this->post('/forgot-password', [
-            'email' => $user->email,
-        ]);
+        $this->post('/forgot-password', ['email' => $user->email])->assertStatus(404);
+        $this->post('/reset-password', [
+            'token' => 'un-token', 'email' => $user->email, 'password' => 'nueva-clave-123', 'password_confirmation' => 'nueva-clave-123',
+        ])->assertStatus(404);
 
-        Notification::assertSentTo($user, ResetPassword::class, function (object $notification) {
-            $response = $this->get('/reset-password/'.$notification->token);
-
-            $response->assertStatus(200);
-
-            return true;
-        });
-    }
-
-    public function test_password_can_be_reset_with_valid_token(): void
-    {
-        if (! Features::enabled(Features::resetPasswords())) {
-            $this->markTestSkipped('Password updates are not enabled.');
-        }
-
-        Notification::fake();
-
-        $user = User::factory()->create();
-
-        $this->post('/forgot-password', [
-            'email' => $user->email,
-        ]);
-
-        Notification::assertSentTo($user, ResetPassword::class, function (object $notification) use ($user) {
-            $response = $this->post('/reset-password', [
-                'token' => $notification->token,
-                'email' => $user->email,
-                'password' => 'password',
-                'password_confirmation' => 'password',
-            ]);
-
-            $response->assertSessionHasNoErrors();
-
-            return true;
-        });
+        Notification::assertNothingSent();
     }
 }

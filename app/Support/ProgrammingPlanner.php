@@ -91,6 +91,10 @@ class ProgrammingPlanner
         $errors = [];
         $vehicle = Vehicle::find($input['vehicle_id']);
 
+        if (! $vehicle) {
+            $errors[] = 'Indique el vehículo de la programación.';
+        }
+
         if ($zone && ! $zone->status) {
             $errors[] = "La zona «{$zone->name}» está inactiva: no se puede programar.";
         }
@@ -134,7 +138,9 @@ class ProgrammingPlanner
 
         $suggestions = $affected === [] ? [] : $this->suggestions($affected, $driverId, $ids, $people, $dates, $ignoreId);
 
-        return $this->result($dates, $skipped, $errors, $suggestions, $warnings, $duplicates, $peopleErrors);
+        $vehicleErrors = array_values(array_filter($errors, fn (string $error) => str_starts_with($error, 'El vehículo ') || str_starts_with($error, 'Indique el vehículo')));
+
+        return $this->result($dates, $skipped, $errors, $suggestions, $warnings, $duplicates, $peopleErrors, $vehicleErrors);
     }
 
     /**
@@ -401,6 +407,22 @@ class ProgrammingPlanner
     }
 
     /**
+     * De estas personas, las que pueden salir en todas esas fechas: con contrato vigente, sin vacaciones aprobadas y sin otra programación
+     * (guardada o reservada en este planificador).
+     *
+     * @param  array<int, int>  $ids
+     * @param  array<int, string>  $dates
+     * @return array<int, int>
+     */
+    public function freeIds(array $ids, array $dates, ?int $ignoreId = null): array
+    {
+        $status = $this->availability($ids, $dates, $ignoreId);
+
+        return array_values(array_filter($ids, fn (int $id) => ($status[$id] ?? null) !== null
+            && $status[$id]['contract'] === [] && $status[$id]['vacation'] === [] && $status[$id]['busy'] === []));
+    }
+
+    /**
      * Los problemas de una persona, sin su nombre (quien llama lo antepone donde hace falta).
      *
      * @param  array{contract: array<int, string>, vacation: array<int, string>, busy: array<string, array<int, string>>}  $status
@@ -562,11 +584,12 @@ class ProgrammingPlanner
      * @param  array<int, array<int, string>>  $people
      * @return array{dates: array<int, string>, skipped: array<string, string>, errors: array<int, string>, suggestions: array<int, string>, warnings: array<int, string>, duplicates: int, people: array<int, array<int, string>>}
      */
-    private function result(array $dates, array $skipped, array $errors, array $suggestions = [], array $warnings = [], int $duplicates = 0, array $people = []): array
+    private function result(array $dates, array $skipped, array $errors, array $suggestions = [], array $warnings = [], int $duplicates = 0, array $people = [], array $vehicle = []): array
     {
         return [
             'dates' => $dates, 'skipped' => $skipped, 'errors' => array_values(array_unique($errors)),
             'suggestions' => $suggestions, 'warnings' => $warnings, 'duplicates' => $duplicates, 'people' => $people,
+            'vehicle' => array_values(array_unique($vehicle)),
         ];
     }
 

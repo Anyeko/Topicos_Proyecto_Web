@@ -229,14 +229,15 @@ class PermissionAccessTest extends AdminTestCase
             ->assertDontSee('Programación');
     }
 
-    public function test_the_home_cards_only_show_the_modules_the_account_can_open(): void
+    public function test_the_home_does_not_list_modules_and_the_menu_only_has_the_ones_the_account_can_open(): void
     {
         $this->signIn($this->profileWith(['zones.view']));
 
         $html = $this->get('/admin')->assertOk()->getContent();
 
-        $this->assertStringContainsString('Perímetros en el mapa', $html); // tarjeta de Zonas
-        $this->assertStringNotContainsString('Unidades, capacidades y fotos', $html); // Vehículos
+        $this->assertStringNotContainsString('Perímetros en el mapa', $html); // el inicio ya no lista módulos
+        $this->assertStringContainsString(route('admin.zones.index'), $html); // pero Zonas está en el menú
+        $this->assertStringNotContainsString(route('admin.vehicles.index'), $html); // y Vehículos no
         $this->assertStringNotContainsString('todavía no tiene permisos', $html);
     }
 

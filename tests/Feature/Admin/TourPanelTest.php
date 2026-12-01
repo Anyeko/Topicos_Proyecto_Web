@@ -243,6 +243,34 @@ class TourPanelTest extends ProgrammingTestCase
             ->assertJsonPath('state_label', 'En ruta');
     }
 
+    public function test_an_incident_reported_while_the_tour_page_is_open_arrives_with_the_next_track_request(): void
+    {
+        $tour = $this->tour();
+
+        $before = $this->getJson("/admin/tours/{$tour->id}/track")->assertOk();
+        $this->assertSame(0, $before->json('incidents_total'));
+        $this->assertSame([], $before->json('incidents'));
+
+        $incident = $tour->incidents()->create([
+            'type' => 'via_bloqueada', 'note' => 'Obras en la vía', 'latitude' => -6.757, 'longitude' => -79.8448,
+            'photo_path' => 'incidents/1/a.jpg', 'reported_at' => '2027-03-01 09:10:00',
+        ]);
+
+        $after = $this->getJson("/admin/tours/{$tour->id}/track")->assertOk();
+        $after->assertJsonPath('incidents_total', 1)
+            ->assertJsonPath('incidents.0.id', $incident->id)
+            ->assertJsonPath('incidents.0.label', 'Vía bloqueada')
+            ->assertJsonPath('incidents.0.note', 'Obras en la vía')
+            ->assertJsonPath('incidents.0.time', '09:10')
+            ->assertJsonPath('incidents.0.photo', route('admin.incidents.photo', $incident));
+    }
+
+    public function test_the_lists_of_tours_and_incidents_refresh_themselves(): void
+    {
+        $this->get('/admin/tours')->assertOk()->assertSee('is-silent', false)->assertSee('window.crudTable.ajax.reload(null, false)', false);
+        $this->get('/admin/incidents')->assertOk()->assertSee('is-silent', false)->assertSee('window.crudTable.ajax.reload(null, false)', false);
+    }
+
     public function test_the_track_reports_a_pause_and_a_finished_tour(): void
     {
         $tour = $this->tour();

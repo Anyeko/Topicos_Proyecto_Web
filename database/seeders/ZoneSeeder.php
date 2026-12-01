@@ -7,10 +7,10 @@ use App\Models\Zone;
 use Illuminate\Database\Seeder;
 
 /**
- * Zonas de referencia del distrito de José Leonardo Ortiz (Chiclayo, Lambayeque). Aparecen en el mapa al crear una
- * zona nueva para no dibujar encima de ellas. Son sectores APROXIMADOS del casco urbano (cuadrantes de cuatro puntos,
- * todos dentro del límite oficial del distrito), no el sectorizado oficial de la municipalidad: se pueden editar o
- * reemplazar desde el módulo de zonas.
+ * Las seis zonas de José Leonardo Ortiz (Chiclayo, Lambayeque) con las que trabaja la municipalidad: «Zona 1» a «Zona 6», con
+ * el perímetro dibujado en el mapa. Se cargan tal cual están en la base de datos del equipo (nombre, descripción, residuos promedio
+ * y vértices en orden) para que cualquier instalación nueva parta de las mismas zonas. Se pueden editar desde el módulo de zonas:
+ * volver a correr el seeder no pisa un perímetro ni un área que alguien ya ajustó.
  */
 class ZoneSeeder extends Seeder
 {
@@ -20,18 +20,50 @@ class ZoneSeeder extends Seeder
     /** @return array<string, array{description: string, waste: float, points: array<int, array{0: float, 1: float}>}> */
     private static function zones(): array
     {
-        // Mallas de latitud (norte a sur) y longitud (oeste a este) sobre el casco urbano.
-        [$n, $a, $b] = [-6.7500, -6.7535, -6.7575];
-        [$w, $x, $y, $e] = [-79.8480, -79.8430, -79.8380, -79.8335];
-        // El límite sur del distrito baja hacia el este: el borde inferior de «Sur» lo sigue sin salirse.
-        [$sw, $se] = [-6.7607, -6.7621];
-
         return [
-            'Norte' => ['description' => 'Sector norte de José Leonardo Ortiz', 'waste' => 4200, 'points' => [[$n, $w], [$n, $e], [$a, $e], [$a, $w]]],
-            'Oeste' => ['description' => 'Sector oeste de José Leonardo Ortiz', 'waste' => 3100, 'points' => [[$a, $w], [$a, $x], [$b, $x], [$b, $w]]],
-            'Centro' => ['description' => 'Sector centro de José Leonardo Ortiz', 'waste' => 5600, 'points' => [[$a, $x], [$a, $y], [$b, $y], [$b, $x]]],
-            'Este' => ['description' => 'Sector este de José Leonardo Ortiz', 'waste' => 3400, 'points' => [[$a, $y], [$a, $e], [$b, $e], [$b, $y]]],
-            'Sur' => ['description' => 'Sector sur de José Leonardo Ortiz', 'waste' => 4800, 'points' => [[$b, $w], [$b, $e], [$se, $e], [$sw, $w]]],
+            'Zona 1' => [
+                'description' => 'Sector centro de José Leonardo Ortiz', 'waste' => 5600,
+                'points' => [
+                    [-6.7486112, -79.8497804], [-6.7543859, -79.8503596], [-6.7561564, -79.8337570], [-6.7483787, -79.8329524],
+                    [-6.7461519, -79.8365035], [-6.7456831, -79.8379845], [-6.7455872, -79.8396578], [-6.7457150, -79.8406338],
+                    [-6.7460879, -79.8420389], [-6.7467911, -79.8433490], [-6.7485491, -79.8453231], [-6.7489753, -79.8468686],
+                ],
+            ],
+            'Zona 2' => [
+                'description' => 'Sector este de José Leonardo Ortiz', 'waste' => 3400,
+                'points' => [
+                    [-6.7451530, -79.8690719], [-6.7493195, -79.8653059], [-6.7522605, -79.8625575],
+                    [-6.7534697, -79.8503387], [-6.7486112, -79.8497810], [-6.7449710, -79.8687172],
+                ],
+            ],
+            'Zona 3' => [
+                'description' => 'Sector norte de José Leonardo Ortiz', 'waste' => 4200,
+                'points' => [
+                    [-6.7600257, -79.8510361], [-6.7535539, -79.8502967], [-6.7522350, -79.8625813],
+                    [-6.7542180, -79.8606827], [-6.7591734, -79.8559821],
+                ],
+            ],
+            'Zona 4' => [
+                'description' => 'Sector oeste de José Leonardo Ortiz', 'waste' => 3100,
+                'points' => [
+                    [-6.7543859, -79.8502954], [-6.7600417, -79.8509288], [-6.7624193, -79.8452528], [-6.7624193, -79.8433221],
+                    [-6.7626537, -79.8413914], [-6.7626323, -79.8396324], [-6.7631864, -79.8347176], [-6.7561972, -79.8338810],
+                ],
+            ],
+            'Zona 5' => [
+                'description' => 'Sector sur de José Leonardo Ortiz', 'waste' => 4800,
+                'points' => [
+                    [-6.7631401, -79.8346611], [-6.7562361, -79.8338030], [-6.7575573, -79.8211035],
+                    [-6.7625434, -79.8303278], [-6.7635236, -79.8315291],
+                ],
+            ],
+            'Zona 6' => [
+                'description' => 'Recojo', 'waste' => 150,
+                'points' => [
+                    [-6.7483719, -79.8329632], [-6.7562431, -79.8337361], [-6.7567625, -79.8287428], [-6.7575699, -79.8210329],
+                    [-6.7571277, -79.8203998], [-6.7546666, -79.8239404], [-6.7512985, -79.8287199],
+                ],
+            ],
         ];
     }
 

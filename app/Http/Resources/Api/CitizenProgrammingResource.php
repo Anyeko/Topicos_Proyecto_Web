@@ -7,8 +7,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Una programación de la zona del ciudadano. En el listado solo trae la fecha, el turno y cómo va el recorrido; el detalle suma el
- * vehículo, el personal y el perímetro de la zona. Necesita cargados la zona (con distrito y provincia), el turno y el recorrido con sus
- * pausas; el detalle, además, el vehículo, el conductor, los ayudantes y las coordenadas de la zona.
+ * vehículo y el perímetro de la zona (nunca el nombre del conductor ni de los ayudantes: son datos del personal). Necesita cargados la
+ * zona (con distrito y provincia), el turno y el recorrido con sus pausas; el detalle, además, el vehículo y las coordenadas de la zona.
  *
  * El turno se muestra como un rango («de 06:00 a 14:00») y no como una hora de paso: el camión no pasa a una hora exacta y no se le puede
  * prometer al vecino algo que probablemente no se cumpla.
@@ -43,8 +43,6 @@ class CitizenProgrammingResource extends JsonResource
 
         if ($this->detail) {
             $data['vehicle'] = ApiParts::vehicle($this->vehicle);
-            $data['driver'] = $this->driver ? ['name' => $this->driver->full_name] : null;
-            $data['assistants'] = $this->assistants->map(fn ($user) => ['name' => $user->full_name])->values()->all();
         }
 
         return $data;

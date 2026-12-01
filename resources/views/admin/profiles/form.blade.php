@@ -4,7 +4,7 @@
     $editing = $profile->exists;
 @endphp
 
-@section('title', ($editing ? 'Editar perfil' : 'Nuevo perfil') . ' | Sistema RSU')
+@section('title', ($editing ? 'Editar perfil' : 'Nuevo perfil'))
 
 @section('content')
     <div class="page-head">

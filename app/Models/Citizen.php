@@ -6,6 +6,7 @@ use Database\Factories\CitizenFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -38,6 +39,23 @@ class Citizen extends Authenticatable
     public function ratings(): HasMany
     {
         return $this->hasMany(TourRating::class);
+    }
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(CitizenComment::class);
+    }
+
+    /** Los teléfonos donde el vecino tiene la sesión abierta (a donde llegan las notificaciones push). */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(DeviceToken::class);
+    }
+
+    /** Su aviso «avísame cuando el camión se acerque», si lo activó hoy. */
+    public function truckAlert(): HasOne
+    {
+        return $this->hasOne(TruckAlert::class);
     }
 
     public function getFullNameAttribute(): string

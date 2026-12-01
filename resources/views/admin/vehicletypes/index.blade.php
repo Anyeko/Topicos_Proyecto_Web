@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Tipos de vehículo | Sistema RSU')
+@section('title', 'Tipos de vehículo')
 
 @section('plugins.Datatables', true)
 

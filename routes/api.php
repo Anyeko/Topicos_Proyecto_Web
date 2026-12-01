@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Citizen\CommentController as CitizenCommentController;
 use App\Http\Controllers\Api\V1\Citizen\ProfileController as CitizenProfileController;
 use App\Http\Controllers\Api\V1\Citizen\ProgrammingController as CitizenProgrammingController;
+use App\Http\Controllers\Api\V1\Citizen\PushController as CitizenPushController;
 use App\Http\Controllers\Api\V1\Citizen\TourController as CitizenTourController;
 use App\Http\Controllers\Api\V1\CitizenAuthController;
 use App\Http\Controllers\Api\V1\DriverController;
@@ -56,12 +58,24 @@ Route::prefix('v1')->group(function () {
     // Ciudadano: la zona donde vive, las programaciones y recorridos de esa zona (en vivo y pasados) y la calificación del servicio.
     Route::prefix('citizen')->middleware(['auth:sanctum', 'citizen'])->group(function () {
         Route::get('me', [CitizenProfileController::class, 'show']);
-        Route::patch('me', [CitizenProfileController::class, 'update']);
+        // El servidor en línea (IIS) solo deja pasar GET, HEAD y POST a PHP: la app usa POST y PATCH queda por compatibilidad.
+        Route::match(['PATCH', 'POST'], 'me', [CitizenProfileController::class, 'update']);
         Route::get('programmings', [CitizenProgrammingController::class, 'index']);
         Route::get('programmings/{id}', [CitizenProgrammingController::class, 'show'])->whereNumber('id');
         Route::get('tours', [CitizenTourController::class, 'index']);
-        Route::get('tours/{id}', [CitizenTourController::class, 'show'])->whereNumber('id');
+        // Seguimiento en vivo: respuesta mínima (solo la posición del camión) y con tope por vecino, para que no se sature el servidor.
+        Route::get('tours/{id}', [CitizenTourController::class, 'show'])->whereNumber('id')->middleware('throttle:40,1');
         Route::post('tours/{id}/rating', [CitizenTourController::class, 'rate'])->whereNumber('id');
+        Route::get('comments', [CitizenCommentController::class, 'index']);
+        Route::post('comments', [CitizenCommentController::class, 'store'])->middleware('throttle:20,1');
+        // La foto de un comentario propio (disco privado): solo su dueño la abre. El tope deja ver 5 comentarios con 3 fotos varias veces.
+        Route::get('comments/{comment}/images/{image}', [CitizenCommentController::class, 'image'])->whereNumber(['comment', 'image'])->middleware('throttle:120,1');
+        // Notificaciones push (Firebase): el teléfono donde recibirlas y el aviso «avísame cuando el camión se acerque».
+        Route::post('devices', [CitizenPushController::class, 'register'])->middleware('throttle:20,1');
+        Route::post('devices/unregister', [CitizenPushController::class, 'unregister'])->middleware('throttle:20,1');
+        Route::get('truck-alert', [CitizenPushController::class, 'showAlert']);
+        Route::post('truck-alert', [CitizenPushController::class, 'storeAlert'])->middleware('throttle:20,1');
+        Route::post('truck-alert/cancel', [CitizenPushController::class, 'destroyAlert'])->middleware('throttle:20,1');
     });
 });
 

@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Incidencias | Sistema RSU')
+@section('title', 'Incidencias')
 
 @section('plugins.Datatables', true)
 
@@ -96,4 +96,5 @@
             });
         });
     </script>
+    @include('admin.partials.auto-refresh')
 @stop

@@ -44,6 +44,11 @@ class ProfileController extends Controller
 
         $citizen->update($data);
 
+        // Su aviso «se acerca el camión» era de la zona y la casa anteriores: al cambiar de zona se quita (el vecino lo activa de nuevo).
+        if ($citizen->wasChanged('zone_id')) {
+            $citizen->truckAlert()->delete();
+        }
+
         return response()->json(['data' => $this->resource($request)]);
     }
 

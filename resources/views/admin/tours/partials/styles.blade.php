@@ -21,7 +21,8 @@
     .tr-legend .lg-out { border-color: #e11d48; }
     .tr-legend .lg-zone { border-color: #16a34a; }
     .tr-side .card { margin-bottom: 1rem; }
-    .tr-side .card-title { margin: 0 0 .7rem; font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--rsu-muted); }
+    /* AdminLTE le pone «float: left» a .card-title: sin quitarlo, el contenido de la tarjeta se acomoda a su lado en vez de ir debajo. */
+    .tr-side .card-title { float: none; display: block; margin: 0 0 .7rem; font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--rsu-muted); }
     .tr-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
     .tr-stat { background: #f4f8fd; border-radius: 12px; padding: .6rem .8rem; }
     .tr-stat b { display: block; font-size: 1.05rem; color: var(--rsu-ink); }

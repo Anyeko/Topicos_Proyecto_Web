@@ -46,7 +46,7 @@ class ProgrammingController extends Controller
 
         $programming = Programming::query()
             ->where('zone_id', $citizen->zone_id)
-            ->with(['zone.district', 'zone.province', 'zone.coords', 'schedule', 'vehicle', 'driver', 'assistants', 'tour.pauses'])
+            ->with(['zone.district', 'zone.province', 'zone.coords', 'schedule', 'vehicle', 'tour.pauses'])
             ->findOrFail($id);
 
         return response()->json(['data' => (new CitizenProgrammingResource($programming, detail: true))->resolve($request)]);

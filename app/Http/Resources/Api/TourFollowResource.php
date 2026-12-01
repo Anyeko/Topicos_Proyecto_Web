@@ -15,8 +15,10 @@ use Illuminate\Support\Carbon;
  * del conductor), la ruta que hizo y sus datos. La app lo consulta cada pocos segundos pidiendo solo lo nuevo con `after` (el número
  * del último punto que ya tiene): no es una ubicación en tiempo real, es la última posición guardada.
  *
- * Lo usan el ciudadano (el de su zona) y el ayudante (el de su cuadrilla). El ciudadano además ve cómo se calificó el servicio.
- * Necesita cargados la programación con su zona (y coordenadas), turno, vehículo, conductor y ayudantes, y las pausas del recorrido.
+ * Lo usan el ciudadano (el de su zona; de un recorrido en vivo solo ve la posición actual del camión, sin la ruta) y el ayudante (el de su
+ * cuadrilla, que sí ve la ruta). El ciudadano además ve cómo se calificó el servicio, pero NO
+ * recibe el nombre del conductor ni de los ayudantes (el personal sí los ve). Necesita cargados la programación con su zona (y coordenadas),
+ * turno y vehículo, las pausas del recorrido y, para el personal, el conductor y los ayudantes.
  *
  * @mixin \App\Models\Tour
  */
@@ -25,7 +27,11 @@ class TourFollowResource extends JsonResource
     /** Puntos que entrega una sola respuesta; si hay más, «has_more» avisa y la app pide el resto de inmediato. */
     public const POINTS_PER_RESPONSE = 5000;
 
-    public function __construct($resource, private readonly int $after = 0, private readonly ?Citizen $citizen = null)
+    /**
+     * @param  bool  $withRoute  false: no entrega la ruta (los puntos), solo la posición actual. Es lo que ve el ciudadano de un
+     *                           recorrido en vivo: mil vecinos mirando el mismo camión no deben leer toda su ruta cada pocos segundos.
+     */
+    public function __construct($resource, private readonly int $after = 0, private readonly ?Citizen $citizen = null, private readonly bool $withRoute = true)
     {
         parent::__construct($resource);
     }
@@ -36,7 +42,7 @@ class TourFollowResource extends JsonResource
         $tour = $this->resource;
         $programming = $tour->programming;
 
-        $points = $tour->points()->toBase()->reorder()
+        $points = ! $this->withRoute ? collect() : $tour->points()->toBase()->reorder()
             ->select(['id', 'latitude', 'longitude', 'recorded_at'])
             ->where('id', '>', $this->after)
             ->orderBy('recorded_at')->orderBy('id')
@@ -64,8 +70,6 @@ class TourFollowResource extends JsonResource
             'zone' => ApiParts::zone($programming->zone, true, true),
             'vehicle' => ApiParts::vehicle($programming->vehicle),
             'schedule' => ApiParts::schedule($programming->schedule),
-            'driver' => $programming->driver ? ['name' => $programming->driver->full_name] : null,
-            'assistants' => $programming->assistants->map(fn ($user) => ['name' => $user->full_name])->values()->all(),
             // La distancia solo se conoce cuando termina (mientras tanto habría que recorrer todos los puntos en cada consulta).
             'distance_m' => $tour->isFinished() ? (int) $tour->distance_m : null,
             'position' => $last ? [
@@ -84,9 +88,13 @@ class TourFollowResource extends JsonResource
             'has_more' => $hasMore,
         ];
 
-        if ($this->citizen !== null) {
-            $data['rating'] = self::ratingOf($tour, $this->citizen);
-            // Solo se califica un recorrido terminado y una sola vez (después se puede corregir).
+        if ($this->citizen === null) {
+            $data['driver'] = $programming->driver ? ['name' => $programming->driver->full_name] : null;
+            $data['assistants'] = $programming->assistants->map(fn ($user) => ['name' => $user->full_name])->values()->all();
+        } else {
+            // Solo se califica un recorrido terminado (y una sola vez; después se puede corregir): mientras sigue en curso no hay nada
+            // que consultar, así que no se toca la base de datos.
+            $data['rating'] = $tour->isFinished() ? self::ratingOf($tour, $this->citizen) : ApiParts::rating(null, 0, null);
             $data['can_rate'] = $tour->isFinished();
         }
 

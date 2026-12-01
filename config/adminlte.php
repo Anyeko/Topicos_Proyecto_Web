@@ -21,6 +21,9 @@
 |
 */
 
+// El nombre del sistema sale de APP_NAME (.env): para cambiarlo basta esa línea (y `php artisan config:clear` si la configuración está en caché).
+$appName = env('APP_NAME', 'WALL-E');
+
 return [
 
     /*
@@ -37,9 +40,10 @@ return [
     |
     */
 
-    'title' => 'RSU Reciclaje',
+    'title' => $appName,
     'title_prefix' => '',
-    'title_postfix' => '',
+    // Cada página pone su nombre («Zonas») y aquí se le agrega el del sistema: «Zonas | WALL-E».
+    'title_postfix' => ' | ' . $appName,
 
     /*
     |--------------------------------------------------------------------------
@@ -77,7 +81,7 @@ return [
     |
     */
 
-    'logo' => '<b>RSU</b> Reciclaje',
+    'logo' => '<b>' . e($appName) . '</b>',
     // Logos de la municipalidad: se usan los archivos de public/images si existen (logo-municipalidad.png
     // y, opcional, escudo-municipalidad.png para el menú colapsado); si no, un logo de respaldo.
     'logo_img' => file_exists(public_path('images/escudo-municipalidad.png'))
@@ -613,7 +617,8 @@ return [
     'sidebar_nav_compact' => false,
     'sidebar_nav_indent' => false,
     'sidebar_nav_pills' => false,
-    'sidebar_nav_accordion' => true,
+    // Varios sectores pueden estar abiertos a la vez; el de la página actual se abre solo y public/js/sidebar-memory.js recuerda los demás.
+    'sidebar_nav_accordion' => false,
     'sidebar_nav_animation_speed' => 300,
 
     /*
@@ -776,37 +781,71 @@ return [
             'topnav_right' => true,
         ],
 
-        // Sidebar items: secciones con encabezado, sin grupos desplegables. «can» muestra el ítem solo a quien tiene
-        // el permiso (App\Support\Permissions); el encabezado, a quien tiene alguno de los de su sección.
-        ['header' => 'Monitoreo', 'can' => ['dashboard.view', 'tours.view', 'incidents.view']],
-        ['text' => 'Dashboard', 'route' => 'admin.dashboard', 'icon' => 'bi bi-speedometer2', 'can' => 'dashboard.view'],
-        ['text' => 'Recorridos en vivo', 'route' => 'admin.tours.live', 'icon' => 'bi bi-broadcast', 'can' => 'tours.view'],
-        ['text' => 'Recorridos', 'route' => 'admin.tours.index', 'icon' => 'bi bi-signpost-2', 'can' => 'tours.view'],
-        ['text' => 'Incidencias', 'route' => 'admin.incidents.index', 'icon' => 'bi bi-exclamation-triangle', 'can' => 'incidents.view'],
-        ['header' => 'Flota', 'can' => ['colors.view', 'brands.view', 'brandmodels.view', 'vehicletypes.view', 'vehicles.view']],
-        ['text' => 'Colores', 'route' => 'admin.vehiclecolors.index', 'icon' => 'bi bi-palette2', 'can' => 'colors.view'],
-        ['text' => 'Marcas', 'route' => 'admin.brands.index', 'icon' => 'bi bi-patch-check', 'can' => 'brands.view'],
-        ['text' => 'Modelos', 'route' => 'admin.brandmodels.index', 'icon' => 'bi bi-boxes', 'can' => 'brandmodels.view'],
-        ['text' => 'Tipos de vehículo', 'route' => 'admin.vehicletypes.index', 'icon' => 'bi bi-diagram-3', 'can' => 'vehicletypes.view'],
-        ['text' => 'Vehículos', 'route' => 'admin.vehicles.index', 'icon' => 'bi bi-truck', 'can' => 'vehicles.view'],
-        ['header' => 'Personal', 'can' => ['employeetypes.view', 'employees.view', 'contracts.view', 'attendances.view', 'vacations.view']],
-        ['text' => 'Tipos de personal', 'route' => 'admin.usertypes.index', 'icon' => 'bi bi-person-gear', 'can' => 'employeetypes.view'],
-        ['text' => 'Personal', 'route' => 'admin.personnel.index', 'icon' => 'bi bi-person-vcard', 'can' => 'employees.view'],
-        ['text' => 'Contratos', 'route' => 'admin.contracts.index', 'icon' => 'bi bi-file-earmark-text', 'can' => 'contracts.view'],
-        ['text' => 'Asistencias', 'route' => 'admin.attendances.index', 'icon' => 'bi bi-person-check', 'can' => 'attendances.view'],
-        ['text' => 'Vacaciones', 'route' => 'admin.vacations.index', 'icon' => 'bi bi-airplane', 'can' => 'vacations.view'],
-        ['header' => 'Programación', 'can' => ['shifts.view', 'zones.view', 'holidays.view', 'employeegroups.view', 'scheduling.view']],
-        ['text' => 'Turnos', 'route' => 'admin.schedules.index', 'icon' => 'bi bi-clock-history', 'can' => 'shifts.view'],
-        ['text' => 'Zonas', 'route' => 'admin.zones.index', 'icon' => 'bi bi-geo-alt', 'can' => 'zones.view'],
-        ['text' => 'Feriados', 'route' => 'admin.holidays.index', 'icon' => 'bi bi-flag', 'can' => 'holidays.view'],
-        ['text' => 'Grupos de personal', 'route' => 'admin.staffgroups.index', 'icon' => 'bi bi-people', 'can' => 'employeegroups.view'],
-        ['text' => 'Programación', 'route' => 'admin.programmings.index', 'icon' => 'bi bi-calendar-check', 'can' => 'scheduling.view'],
-        ['header' => 'Gestión de cambios', 'can' => ['reasons.view', 'scheduling-changes.view']],
-        ['text' => 'Motivos', 'route' => 'admin.changereasons.index', 'icon' => 'bi bi-chat-left-text', 'can' => 'reasons.view'],
-        ['text' => 'Cambios', 'route' => 'admin.changes.index', 'icon' => 'bi bi-arrow-left-right', 'can' => 'scheduling-changes.view'],
-        ['header' => 'Gestión de usuarios', 'can' => ['users.view', 'profiles.view']],
-        ['text' => 'Usuarios', 'route' => 'admin.users.index', 'icon' => 'bi bi-person-lock', 'can' => 'users.view'],
-        ['text' => 'Perfiles', 'route' => 'admin.profiles.index', 'icon' => 'bi bi-shield-check', 'can' => 'profiles.view'],
+        // Sidebar items: un buscador, el inicio y los módulos agrupados por SECTOR; cada sector se despliega (se pueden abrir varios a la vez),
+        // el de la página actual se abre solo y los que la persona abrió se recuerdan al cambiar de página. «can» muestra el ítem solo a quien tiene el permiso
+        // (App\Support\Permissions); un sector se ve si la cuenta tiene alguno de los permisos de sus módulos.
+        ['type' => 'sidebar-menu-search', 'text' => 'Buscar en el menú…', 'empty_text' => 'Ningún módulo coincide.'],
+        ['text' => 'Inicio', 'route' => 'admin.index', 'icon' => 'bi bi-house-door'],
+        [
+            'text' => 'Monitoreo', 'icon' => 'bi bi-activity',
+            'can' => ['dashboard.view', 'tours.view', 'incidents.view', 'comments.view'],
+            'submenu' => [
+                ['text' => 'Dashboard', 'route' => 'admin.dashboard', 'icon' => 'bi bi-speedometer2', 'can' => 'dashboard.view'],
+                ['text' => 'Recorridos en vivo', 'route' => 'admin.tours.live', 'icon' => 'bi bi-broadcast', 'can' => 'tours.view'],
+                ['text' => 'Recorridos', 'route' => 'admin.tours.index', 'icon' => 'bi bi-signpost-2', 'can' => 'tours.view'],
+                ['text' => 'Incidencias', 'route' => 'admin.incidents.index', 'icon' => 'bi bi-exclamation-triangle', 'can' => 'incidents.view'],
+                ['text' => 'Comentarios', 'route' => 'admin.comments.index', 'icon' => 'bi bi-chat-dots', 'can' => 'comments.view'],
+            ],
+        ],
+        [
+            'text' => 'Flota', 'icon' => 'bi bi-truck',
+            'can' => ['colors.view', 'brands.view', 'brandmodels.view', 'vehicletypes.view', 'vehicles.view'],
+            'submenu' => [
+                ['text' => 'Vehículos', 'route' => 'admin.vehicles.index', 'icon' => 'bi bi-truck', 'can' => 'vehicles.view'],
+                ['text' => 'Tipos de vehículo', 'route' => 'admin.vehicletypes.index', 'icon' => 'bi bi-diagram-3', 'can' => 'vehicletypes.view'],
+                ['text' => 'Marcas', 'route' => 'admin.brands.index', 'icon' => 'bi bi-patch-check', 'can' => 'brands.view'],
+                ['text' => 'Modelos', 'route' => 'admin.brandmodels.index', 'icon' => 'bi bi-boxes', 'can' => 'brandmodels.view'],
+                ['text' => 'Colores', 'route' => 'admin.vehiclecolors.index', 'icon' => 'bi bi-palette2', 'can' => 'colors.view'],
+            ],
+        ],
+        [
+            'text' => 'Personal', 'icon' => 'bi bi-people',
+            'can' => ['employeetypes.view', 'employees.view', 'contracts.view', 'attendances.view', 'vacations.view'],
+            'submenu' => [
+                ['text' => 'Personal', 'route' => 'admin.personnel.index', 'icon' => 'bi bi-person-vcard', 'can' => 'employees.view'],
+                ['text' => 'Tipos de personal', 'route' => 'admin.usertypes.index', 'icon' => 'bi bi-person-gear', 'can' => 'employeetypes.view'],
+                ['text' => 'Contratos', 'route' => 'admin.contracts.index', 'icon' => 'bi bi-file-earmark-text', 'can' => 'contracts.view'],
+                ['text' => 'Asistencias', 'route' => 'admin.attendances.index', 'icon' => 'bi bi-person-check', 'can' => 'attendances.view'],
+                ['text' => 'Vacaciones', 'route' => 'admin.vacations.index', 'icon' => 'bi bi-airplane', 'can' => 'vacations.view'],
+            ],
+        ],
+        [
+            'text' => 'Programación', 'icon' => 'bi bi-calendar-week',
+            'can' => ['shifts.view', 'zones.view', 'holidays.view', 'employeegroups.view', 'scheduling.view'],
+            'submenu' => [
+                ['text' => 'Programación', 'route' => 'admin.programmings.index', 'icon' => 'bi bi-calendar-check', 'can' => 'scheduling.view'],
+                ['text' => 'Grupos de personal', 'route' => 'admin.staffgroups.index', 'icon' => 'bi bi-people', 'can' => 'employeegroups.view'],
+                ['text' => 'Zonas', 'route' => 'admin.zones.index', 'icon' => 'bi bi-geo-alt', 'can' => 'zones.view'],
+                ['text' => 'Turnos', 'route' => 'admin.schedules.index', 'icon' => 'bi bi-clock-history', 'can' => 'shifts.view'],
+                ['text' => 'Feriados', 'route' => 'admin.holidays.index', 'icon' => 'bi bi-flag', 'can' => 'holidays.view'],
+            ],
+        ],
+        [
+            'text' => 'Gestión de cambios', 'icon' => 'bi bi-arrow-repeat',
+            'can' => ['reasons.view', 'scheduling-changes.view'],
+            'submenu' => [
+                ['text' => 'Cambios', 'route' => 'admin.changes.index', 'icon' => 'bi bi-arrow-left-right', 'can' => 'scheduling-changes.view'],
+                ['text' => 'Motivos', 'route' => 'admin.changereasons.index', 'icon' => 'bi bi-chat-left-text', 'can' => 'reasons.view'],
+            ],
+        ],
+        [
+            'text' => 'Gestión de usuarios', 'icon' => 'bi bi-shield-lock',
+            'can' => ['users.view', 'profiles.view'],
+            'submenu' => [
+                ['text' => 'Usuarios', 'route' => 'admin.users.index', 'icon' => 'bi bi-person-lock', 'can' => 'users.view'],
+                ['text' => 'Perfiles', 'route' => 'admin.profiles.index', 'icon' => 'bi bi-shield-check', 'can' => 'profiles.view'],
+            ],
+        ],
     ],
 
     /*
@@ -1048,6 +1087,17 @@ return [
                     'asset' => true,
                     // El parámetro ?v= cambia al editar el archivo y evita que el navegador use una copia vieja del estilo.
                     'location' => 'css/rsu-theme.css?v=' . (file_exists(public_path('css/rsu-theme.css')) ? filemtime(public_path('css/rsu-theme.css')) : 1),
+                ],
+            ],
+        ],
+        // Recuerda qué sectores del menú lateral dejó abiertos la persona, para que sigan así al cambiar de página.
+        'SidebarMemory' => [
+            'active' => true,
+            'files' => [
+                [
+                    'type' => 'js',
+                    'asset' => true,
+                    'location' => 'js/sidebar-memory.js?v=' . (file_exists(public_path('js/sidebar-memory.js')) ? filemtime(public_path('js/sidebar-memory.js')) : 1),
                 ],
             ],
         ],

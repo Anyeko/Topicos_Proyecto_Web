@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Motivos de cambio | Sistema RSU')
+@section('title', 'Motivos de cambio')
 
 @section('plugins.Datatables', true)
 

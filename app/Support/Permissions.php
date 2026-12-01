@@ -375,7 +375,7 @@ final class Permissions
         return [
             'monitoring' => [
                 'label' => 'Monitoreo', 'icon' => 'bi-speedometer2',
-                'description' => 'Tablero del día, recorridos de los conductores (en vivo y su historial con la ruta) e incidencias que reportan.',
+                'description' => 'Tablero del día, recorridos de los conductores (en vivo y su historial con la ruta), incidencias que reportan y comentarios de los vecinos.',
                 'resources' => [
                     'dashboard' => [
                         'label' => 'Dashboard', 'icon' => 'bi-speedometer2', 'actions' => ['view'],
@@ -388,6 +388,13 @@ final class Permissions
                     'incidents' => [
                         'label' => 'Incidencias', 'icon' => 'bi-exclamation-triangle', 'prefix' => 'admin.incidents', 'actions' => ['view'],
                         'also' => ['view' => ['admin.incidents.photo']],
+                    ],
+                    'comments' => [
+                        'label' => 'Comentarios', 'icon' => 'bi-chat-dots', 'actions' => ['view', 'edit'],
+                        'also' => [
+                            'view' => ['admin.comments.index', 'admin.comments.image'],
+                            'edit' => ['admin.comments.status'],
+                        ],
                     ],
                 ],
             ],

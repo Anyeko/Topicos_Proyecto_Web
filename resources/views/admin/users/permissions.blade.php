@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Permisos de ' . $user->full_name . ' | Sistema RSU')
+@section('title', 'Permisos de ' . $user->full_name)
 
 @section('content')
     <div class="page-head">

@@ -38,6 +38,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // recibe 403 aunque el registro no exista, así no puede averiguar qué números de registro hay.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureUserIsAdministrator::class);
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureUserHasPermission::class);
+
+        // Detrás de un proxy inverso (Caddy o Nginx delante, como en el despliegue con Docker) hay que creerle la cabecera
+        // «X-Forwarded-Proto»; si no, con HTTPS las direcciones salen en http y el navegador bloquea los estilos. Solo se activa con
+        // TRUSTED_PROXIES en el entorno («*» o una lista de IP separadas por comas): con el servidor expuesto directamente (IIS) debe
+        // quedar vacío, porque confiar en esas cabeceras permitiría falsear la IP de quien consulta.
+        if (is_string($proxies = env('TRUSTED_PROXIES')) && trim($proxies) !== '') {
+            $middleware->trustProxies(at: trim($proxies) === '*' ? '*' : array_map('trim', explode(',', $proxies)));
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // La API siempre responde JSON (aunque el cliente no mande «Accept: application/json») y con mensajes en español, que la

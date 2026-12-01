@@ -9,6 +9,7 @@ use App\Models\ProgrammingChange;
 use App\Models\Schedule;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Support\Push\PushNotifier;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -203,6 +204,11 @@ class ProgrammingChanger
 
         foreach ($built['items'] as $item) {
             $programming->logChange(ProgrammingChange::UPDATED, [$item], $origin, $batch?->id);
+        }
+
+        // Si cambió el TURNO, los vecinos de la zona reciben un aviso (uno solo aunque el cambio masivo toque muchas programaciones).
+        if (collect($built['items'])->contains(fn (array $item) => ($item['type'] ?? null) === ProgrammingChange::TYPE_SCHEDULE)) {
+            PushNotifier::scheduleChanged($programming);
         }
     }
 

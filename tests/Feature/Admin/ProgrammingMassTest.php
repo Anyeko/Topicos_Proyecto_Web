@@ -7,6 +7,7 @@ use App\Models\Programming;
 use App\Models\ProgrammingChange;
 use App\Models\StaffGroup;
 use App\Models\Vacation;
+use App\Models\Vehicle;
 use Illuminate\Testing\TestResponse;
 
 /** Programación masiva: todos los grupos de personal a la vez para un mismo rango de fechas. */
@@ -57,7 +58,8 @@ class ProgrammingMassTest extends ProgrammingTestCase
             ->assertSee('Zona:')
             ->assertSee('Lunes, Miércoles, Viernes')
             ->assertSee('Martes, Jueves')
-            ->assertSee($north->vehicle->plate . ' (Capacidad: 3)')
+            ->assertSee('Vehículo:')
+            ->assertSee($north->vehicle->plate . ' · ' . $north->vehicle->name . ' (Capacidad: 3)')
             ->assertSee('Conductor:')
             ->assertSee('Ayudante 1:')
             ->assertSee('Ayudante 2:')
@@ -65,17 +67,180 @@ class ProgrammingMassTest extends ProgrammingTestCase
             ->assertSee('Guardar solo los grupos correctos');
     }
 
-    public function test_the_crew_selects_list_the_active_people_and_preselect_the_groups_crew(): void
+    public function test_each_group_can_be_removed_and_restored_one_by_one_keeping_its_data_visible(): void
+    {
+        $this->twoGroups();
+
+        $html = $this->get('/admin/programmings/mass')->assertOk()->getContent();
+
+        // Cada tarjeta trae el botón de quitar y, para cuando esté quitada, su resumen y su propio botón de restaurar.
+        $this->assertSame(2, substr_count($html, 'class="mc-remove"'));
+        $this->assertSame(2, substr_count($html, 'class="mc-removed-summary"'));
+        $this->assertSame(2, substr_count($html, 'Restaurar este grupo'));
+        $this->assertStringContainsString('No se programará en esta tanda', $html);
+        $this->assertStringContainsString('Restaurar todos', $html);
+        // Lo que se esconde al quitarlo es el formulario (vehículo y personal), no el nombre, la zona, el turno ni los días.
+        $this->assertSame(2, substr_count($html, 'class="mc-body"'));
+    }
+
+    public function test_the_crew_fields_are_searchable_and_preselect_the_groups_crew(): void
     {
         [$north] = $this->twoGroups();
-        $spare = $this->driver(['name' => 'Suplente']);
-        $inactive = $this->driver(['name' => 'Baja', 'status' => false]);
+        $north->driver->update(['name' => 'Juan', 'lastname' => 'Pérez']);
 
-        $html = $this->get('/admin/programmings/mass')->assertOk()->assertSee($spare->full_name)->assertDontSee($inactive->full_name)->getContent();
+        $html = $this->get('/admin/programmings/mass')->assertOk()->assertSee('Juan Pérez')->getContent();
 
-        $this->assertMatchesRegularExpression('/<option value="' . $north->driver_id . '" selected>/', $html);
-        $this->assertStringContainsString("name=\"crew[{$north->id}][driver_id]\"", $html);
-        $this->assertStringContainsString("name=\"crew[{$north->id}][assistants][]\"", $html);
+        $this->assertStringContainsString("name=\"crew[{$north->id}][driver_id]\" class=\"picker-value\" value=\"{$north->driver_id}\"", $html);
+        $this->assertStringContainsString("name=\"crew[{$north->id}][assistants][]\" class=\"picker-value\" value=\"{$north->assistants->first()->id}\"", $html);
+        $this->assertStringContainsString('data-browse="1"', $html);
+        $this->assertStringContainsString('Buscar conductor...', $html);
+        $this->assertStringContainsString('Buscar ayudante...', $html);
+        $this->assertStringNotContainsString('<option value="' . $north->driver_id . '" selected>', $html);
+    }
+
+    public function test_each_group_has_a_vehicle_selector_with_its_vehicle_selected_and_only_available_ones(): void
+    {
+        [$north] = $this->twoGroups();
+        $this->vehicle(3, ['name' => 'En taller', 'status' => Vehicle::STATUS_MAINTENANCE]);
+        $spare = $this->vehicle(5, ['name' => 'Reserva']);
+
+        $html = $this->get('/admin/programmings/mass')->assertOk()->assertSee('Reserva')->assertDontSee('En taller')->getContent();
+
+        $this->assertStringContainsString("name=\"crew[{$north->id}][vehicle_id]\"", $html);
+        $this->assertMatchesRegularExpression('/<option value="' . $north->vehicle_id . '" data-capacity="3" selected>/', $html);
+        $this->assertStringContainsString('<option value="' . $spare->id . '" data-capacity="5" >', $html);
+        $this->assertStringContainsString('id="massAssistantTemplate"', $html);
+        $this->assertStringContainsString('crew[__g__][assistants][]', $html);
+    }
+
+    public function test_a_group_whose_vehicle_stopped_being_available_still_shows_it_so_the_validation_can_explain(): void
+    {
+        [$north] = $this->twoGroups();
+        $north->vehicle->update(['status' => Vehicle::STATUS_MAINTENANCE]);
+
+        $html = $this->get('/admin/programmings/mass')->assertOk()->getContent();
+
+        $this->assertMatchesRegularExpression('/<option value="' . $north->vehicle_id . '" data-capacity="3" selected>/', $html);
+    }
+
+    // ---- El buscador de personal y el cambio de vehículo ----------------------------------------------------------------
+
+    private function search(array $query)
+    {
+        return $this->getJson('/admin/personnel/search?' . http_build_query($query));
+    }
+
+    public function test_the_search_only_offers_people_who_are_free_in_the_dates_of_the_group(): void
+    {
+        $this->twoGroups();
+        $free = $this->assistant(['name' => 'Libre', 'lastname' => 'Zeta']);
+        $vacation = $this->assistant(['name' => 'Vacaciones', 'lastname' => 'Zeta']);
+        $this->onVacation($vacation->id, '2027-03-03');
+        $withoutContract = $this->assistant(['name' => 'Sincontrato', 'lastname' => 'Zeta'], withContract: false);
+        $busy = $this->assistant(['name' => 'Ocupado', 'lastname' => 'Zeta']);
+        $other = $this->group(['name' => 'Otro grupo', 'zone_id' => $this->zone('Zona Este')->id, 'vehicle_id' => $this->vehicle(3)->id]);
+        $other->syncAssistants([$busy->id]);
+        $this->programming($other, self::MONDAY);
+
+        $dates = ['from' => self::MONDAY, 'to' => self::SUNDAY, 'days' => [1, 3, 5]];
+
+        // Sin fechas se listan todos los ayudantes activos que coinciden con la búsqueda.
+        $all = $this->search(['type' => 'assistant', 'q' => 'Zeta'])->assertOk()->json();
+        $this->assertEqualsCanonicalizing(['Libre Zeta', 'Vacaciones Zeta', 'Sincontrato Zeta', 'Ocupado Zeta'], array_column($all, 'name'));
+
+        // Con las fechas del grupo solo quien puede salir: no sale quien está de vacaciones, sin contrato ni quien ya tiene programación.
+        $only = $this->search(['type' => 'assistant', 'q' => 'Zeta'] + $dates)->assertOk()->json();
+        $this->assertSame(['Libre Zeta'], array_column($only, 'name'));
+        $this->assertSame($free->id, $only[0]['id']);
+
+        // Los días de la semana importan: el grupo trabaja el martes, que es cuando nadie de ellos tiene problemas.
+        $tuesday = $this->search(['type' => 'assistant', 'q' => 'Zeta', 'from' => self::MONDAY, 'to' => self::SUNDAY, 'days' => [2]])->json();
+        $this->assertEqualsCanonicalizing(['Libre Zeta', 'Vacaciones Zeta', 'Ocupado Zeta'], array_column($tuesday, 'name'));
+    }
+
+    public function test_the_search_leaves_out_the_people_already_chosen_in_the_same_group(): void
+    {
+        $this->twoGroups();
+        $first = $this->assistant(['name' => 'Primero', 'lastname' => 'Yupanqui']);
+        $second = $this->assistant(['name' => 'Segundo', 'lastname' => 'Yupanqui']);
+
+        $found = $this->search(['type' => 'assistant', 'q' => 'Yupanqui', 'exclude' => [$first->id]])->assertOk()->json();
+
+        $this->assertSame([$second->id], array_column($found, 'id'));
+    }
+
+    public function test_the_search_lists_the_available_people_without_typing_anything(): void
+    {
+        $this->twoGroups();
+        $driver = $this->driver(['name' => 'Disponible', 'lastname' => 'Alfa']);
+
+        $found = $this->search(['type' => 'driver', 'q' => '', 'from' => self::MONDAY, 'to' => self::SUNDAY, 'days' => [1, 3, 5]])->assertOk()->json();
+
+        $this->assertContains($driver->id, array_column($found, 'id'));
+        $this->assertLessThanOrEqual(15, count($found));
+    }
+
+    public function test_the_search_validates_the_range_and_the_days(): void
+    {
+        $this->search(['from' => self::SUNDAY, 'to' => self::MONDAY])->assertStatus(422)->assertJsonValidationErrors('to');
+        $this->search(['from' => 'ayer', 'to' => self::MONDAY])->assertStatus(422)->assertJsonValidationErrors('from');
+        $this->search(['from' => self::MONDAY, 'to' => self::SUNDAY, 'days' => [9]])->assertStatus(422)->assertJsonValidationErrors('days.0');
+    }
+
+    public function test_the_vehicle_of_a_group_can_be_changed_for_the_mass_programming_only(): void
+    {
+        [$north, $south] = $this->twoGroups();
+        $bigger = $this->vehicle(4);
+        $crew = [$north->id => ['vehicle_id' => $bigger->id]];
+
+        $plan = $this->mass([$north, $south], ['crew' => $crew])->assertOk()->assertJsonPath('ok', true)->json('groups');
+        $this->assertSame($bigger->id, collect($plan)->firstWhere('id', $north->id)['crew']['vehicle']['id']);
+        $this->assertSame($south->vehicle_id, collect($plan)->firstWhere('id', $south->id)['crew']['vehicle']['id']);
+
+        $this->mass([$north, $south], ['crew' => $crew], 'store')->assertOk();
+
+        $this->assertSame([$bigger->id], Programming::where('staffgroup_id', $north->id)->pluck('vehicle_id')->unique()->values()->all());
+        $this->assertSame([$south->vehicle_id], Programming::where('staffgroup_id', $south->id)->pluck('vehicle_id')->unique()->values()->all());
+        $this->assertSame($north->vehicle_id, $north->fresh()->vehicle_id);
+    }
+
+    public function test_a_vehicle_that_is_busy_in_that_shift_is_reported_on_the_vehicle(): void
+    {
+        [$north, $south] = $this->twoGroups();
+        $this->programming($south, self::MONDAY);
+
+        $group = $this->mass([$north], ['crew' => [$north->id => ['vehicle_id' => $south->vehicle_id]]])->assertOk()
+            ->assertJsonPath('ok', false)->json('groups.0');
+
+        $this->assertNotSame([], $group['crew']['vehicle']['errors']);
+        $this->assertStringContainsString('ya está asignado a la zona «Zona Sur»', $group['crew']['vehicle']['errors'][0]);
+        $this->mass([$north], ['crew' => [$north->id => ['vehicle_id' => $south->vehicle_id]]], 'store')->assertStatus(422);
+        $this->assertSame(0, Programming::where('staffgroup_id', $north->id)->count());
+    }
+
+    public function test_a_vehicle_that_is_not_available_or_has_no_room_for_the_crew_is_reported_on_the_vehicle(): void
+    {
+        [$north] = $this->twoGroups();
+        $workshop = $this->vehicle(3, ['status' => Vehicle::STATUS_MAINTENANCE]);
+        $tiny = $this->vehicle(1);
+
+        $inWorkshop = $this->mass([$north], ['crew' => [$north->id => ['vehicle_id' => $workshop->id]]])->assertJsonPath('ok', false)->json('groups.0.crew.vehicle.errors');
+        $this->assertStringContainsString('no está disponible', $inWorkshop[0]);
+
+        $tooSmall = $this->mass([$north], ['crew' => [$north->id => ['vehicle_id' => $tiny->id]]])->assertJsonPath('ok', false)->json('groups.0.crew.vehicle.errors');
+        $this->assertStringContainsString('admite 1 personas', $tooSmall[0]);
+        $this->assertSame([], $this->mass([$north])->json('groups.0.crew.vehicle.errors'));
+    }
+
+    public function test_a_group_without_a_vehicle_is_reported_and_not_saved(): void
+    {
+        [$north] = $this->twoGroups();
+
+        $group = $this->mass([$north], ['crew' => [$north->id => ['vehicle_id' => '']]])->assertOk()->assertJsonPath('ok', false)->json('groups.0');
+
+        $this->assertSame(['Indique el vehículo de la programación.'], $group['crew']['vehicle']['errors']);
+        $this->mass([$north], ['crew' => [$north->id => ['vehicle_id' => '']]], 'store')->assertStatus(422);
+        $this->assertSame(0, Programming::count());
     }
 
     public function test_the_form_offers_the_shift_filter_and_the_holidays_box(): void

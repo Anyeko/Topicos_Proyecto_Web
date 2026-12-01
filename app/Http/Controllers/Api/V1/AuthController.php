@@ -58,6 +58,11 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
+        // La casa que el vecino marcó para el aviso «se acerca el camión» no debe quedar guardada sin una sesión que la use.
+        if ($request->user() instanceof Citizen) {
+            $request->user()->truckAlert()->delete();
+        }
+
         $token = $request->user()->currentAccessToken();
 
         if ($token instanceof PersonalAccessToken) {

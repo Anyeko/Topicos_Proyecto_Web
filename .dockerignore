@@ -2,6 +2,12 @@
 # archivos generados y documentos de trabajo.
 
 # Secretos y configuracion local
+# (las imágenes son PÚBLICAS: la clave de la cuenta de servicio de Firebase se monta en el servidor, nunca va dentro de la imagen)
+storage/app/firebase
+**/*adminsdk*.json
+**/*service-account*.json
+**/cuenta-de-servicio*.json
+google-services.json
 .env
 .env.*
 !.env.example

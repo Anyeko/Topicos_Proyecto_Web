@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Zonas | Sistema RSU')
+@section('title', 'Zonas')
 
 @section('plugins.Datatables', true)
 @section('plugins.Leaflet', true)

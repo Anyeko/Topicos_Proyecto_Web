@@ -10,6 +10,7 @@ use App\Http\Resources\Api\TourResource;
 use App\Models\Programming;
 use App\Models\Tour;
 use App\Models\User;
+use App\Support\Push\PushNotifier;
 use App\Support\TourRules;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -105,6 +106,11 @@ class ProgrammingController extends Controller
                 true,
             ];
         });
+
+        // Los vecinos de la zona reciben «el camión salió» (después de responder y solo si Firebase está configurado).
+        if ($created) {
+            PushNotifier::tourStarted($tour);
+        }
 
         return response()->json(['data' => (new TourResource($tour))->resolve($request)], $created ? 201 : 200);
     }

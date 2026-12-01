@@ -6,6 +6,7 @@ use App\Http\Controllers\admin\Concerns\RespondsToCrud;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\UserType;
+use App\Support\ProgrammingPlanner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -43,22 +44,48 @@ class PersonnelController extends Controller
     }
 
     /**
-     * Busca personal activo por DNI, nombres o apellidos (selectores de contratos, asistencias y grupos). Con
-     * type=driver o type=assistant solo trae conductores o ayudantes.
+     * Busca personal activo por DNI, nombres o apellidos (selectores de contratos, asistencias, grupos y programaciones). Con
+     * type=driver o type=assistant solo trae conductores o ayudantes. Con un rango de fechas (from, to) y los días de la semana en que se
+     * trabaja (days[]) solo trae a quien está LIBRE en todas esas fechas (contrato vigente, sin vacaciones y sin otra programación): así en
+     * la programación masiva solo se ofrece a quien sí se puede colocar. exclude[] deja fuera a quienes ya están elegidos en ese grupo.
      */
     public function search(Request $request): JsonResponse
     {
+        $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'days' => ['nullable', 'array'],
+            'days.*' => ['integer', 'between:1,7'],
+            'include_holidays' => ['nullable', 'array'],
+            'include_holidays.*' => ['date_format:Y-m-d'],
+            'exclude' => ['nullable', 'array'],
+            'exclude.*' => ['integer'],
+        ]);
+
         $role = match ($request->input('type')) {
             'driver' => UserType::DRIVER,
             'assistant' => UserType::ASSISTANT,
             default => null,
         };
 
+        $dates = $request->filled('from') && $request->filled('to')
+            ? ProgrammingPlanner::dates(
+                $request->input('from'), $request->input('to'),
+                array_map('intval', (array) $request->input('days')), array_map('strval', (array) $request->input('include_holidays')),
+            )[0]
+            : [];
+
         $people = User::query()->with('usertype')->personnel()->active()
             ->when($role, fn ($query) => $query->whereHas('usertype', fn ($type) => $type->where('name', $role)))
+            ->when($request->filled('exclude'), fn ($query) => $query->whereNotIn('id', array_map('intval', (array) $request->input('exclude'))))
             ->search((string) $request->input('q'))
             ->orderBy('lastname')->orderBy('name')
-            ->limit(15)->get();
+            ->limit($dates === [] ? 15 : 200)->get();
+
+        if ($dates !== []) {
+            $free = (new ProgrammingPlanner)->freeIds($people->pluck('id')->all(), $dates);
+            $people = $people->whereIn('id', $free)->take(15)->values();
+        }
 
         return response()->json($people->map(fn (User $user) => [
             'id' => $user->id,

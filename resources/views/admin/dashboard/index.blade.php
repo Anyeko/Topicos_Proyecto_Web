@@ -1,13 +1,13 @@
 @extends('adminlte::page')
 
-@section('title', 'Dashboard | Sistema RSU')
+@section('title', 'Dashboard')
 
 @section('content')
     <div class="page-head">
         <div>
             <p class="eyebrow">Monitoreo</p>
             <h1>Dashboard</h1>
-            <p class="lead">Qué zonas pueden iniciar su recorrido. Una programación está completa cuando todo su personal registró asistencia ese día.</p>
+            <p class="lead">Qué zonas pueden iniciar su recorrido. Una programación está completa cuando todo su personal registró asistencia ese día; mientras su turno no empieza, nadie cuenta como falta.</p>
         </div>
         <div class="page-actions">
             <span class="db-updated" id="dbUpdated"></span>
@@ -134,24 +134,28 @@
 
             function renderSummary(data) {
                 const t = data.totals;
-                const done = t.complete;
-                const percent = t.programmings ? Math.round(done * 100 / t.programmings) : 0;
+                // Las que aún no empiezan (un día futuro, u hoy antes de la hora de su turno) no se evalúan: ni completas ni faltas.
+                const started = t.programmings - t.pending;
+                const waiting = data.is_future || !started;
+                const percent = started ? Math.round(t.complete * 100 / started) : 0;
                 const circumference = 2 * Math.PI * 50;
 
                 $('#dbDayLabel').text((data.is_today ? 'Hoy · ' : '') + data.label);
                 $('#dbRingBar').attr('stroke-dasharray', (circumference * percent / 100) + ' ' + circumference);
-                $('#dbRingNum').text(data.is_future || !t.programmings ? '—' : percent + '%');
-                $('#dbRingCap').text(data.is_future ? 'por iniciar' : 'completas');
+                $('#dbRingNum').text(!t.programmings || waiting ? '—' : percent + '%');
+                $('#dbRingCap').text(waiting ? 'por iniciar' : 'completas');
 
                 let headline;
                 if (!t.programmings) {
                     headline = 'No hay programaciones este día';
-                } else if (data.is_future) {
-                    headline = plural(t.programmings, 'programación por iniciar', 'programaciones por iniciar');
+                } else if (waiting) {
+                    headline = plural(t.pending, 'programación por iniciar', 'programaciones por iniciar');
                 } else if (!t.incomplete) {
-                    headline = t.programmings === 1 ? 'La zona puede iniciar su recorrido' : 'Todas las zonas pueden iniciar su recorrido';
+                    headline = t.pending ? 'Todas las zonas con turno iniciado pueden empezar su recorrido'
+                        : (t.programmings === 1 ? 'La zona puede iniciar su recorrido' : 'Todas las zonas pueden iniciar su recorrido');
                 } else {
-                    headline = 'Falta personal en ' + t.incomplete + ' de ' + plural(t.programmings, 'programación', 'programaciones');
+                    headline = 'Falta personal en ' + t.incomplete + ' de '
+                        + (t.pending ? plural(started, 'programación iniciada', 'programaciones iniciadas') : plural(started, 'programación', 'programaciones'));
                 }
                 $('#dbHeadline').text(headline);
 
@@ -164,7 +168,11 @@
                 if (data.is_future) {
                     facts.push(['f-pending', t.pending, 'Sin asistencias todavía']);
                 } else {
-                    facts.push(['f-complete', t.complete, 'Completas'], ['f-incomplete', t.incomplete, 'Incompletas'], ['f-missing', t.missing, 'Personal faltante']);
+                    facts.push(['f-complete', t.complete, 'Completas'], ['f-incomplete', t.incomplete, 'Incompletas']);
+                    if (t.pending) {
+                        facts.push(['f-pending', t.pending, 'Por iniciar']);
+                    }
+                    facts.push(['f-missing', t.missing, 'Personal faltante']);
                 }
                 $('#dbFacts').html(facts.map((fact) => '<span class="db-fact ' + fact[0] + '"><b>' + fact[1] + '</b>' + fact[2] + '</span>').join(''));
             }
@@ -178,7 +186,7 @@
                     ? (mark && mark.time ? 'Presente: su última marcación fue una entrada a las ' + mark.time : 'Presente')
                     : (person.present === false
                         ? (mark && mark.state === 'out' ? 'Marcó su salida a las ' + mark.time : 'No registra asistencia')
-                        : 'Aún sin asistencias');
+                        : (view.data && view.data.is_future ? 'Aún sin asistencias' : 'Su turno aún no empieza'));
 
                 return '<li class="db-person ' + status + '" title="' + title + '">'
                     + '<span class="db-ava">' + esc(initials(person.name)) + '</span>'
@@ -188,7 +196,9 @@
 
             function rowHtml(item) {
                 const percent = item.total ? Math.round(item.present * 100 / item.total) : 0;
-                const known = item.state !== 'pending';
+                // Una «por iniciar» solo muestra cuántos ya llegaron (si alguien se adelantó); si nadie, solo el tamaño de la cuadrilla.
+                const arrived = item.state === 'pending' && item.present > 0;
+                const known = item.state !== 'pending' || arrived;
 
                 return '<article class="db-row is-' + item.state + '">'
                     + '<div class="db-main"><h3 class="db-zone">' + esc(item.zone) + '</h3>'
@@ -196,7 +206,7 @@
                     + '<span><i class="bi bi-truck"></i> ' + esc(item.vehicle.plate) + '</span></p></div>'
                     + '<ul class="db-crew">' + item.crew.map(personChip).join('') + '</ul>'
                     + '<div class="db-gauge">' + (known
-                        ? '<b>' + item.present + '<small>/' + item.total + '</small></b><span>presentes</span><div class="db-bar"><i style="width:' + percent + '%"></i></div>'
+                        ? '<b>' + item.present + '<small>/' + item.total + '</small></b><span>' + (arrived ? 'ya llegaron' : 'presentes') + '</span><div class="db-bar"><i style="width:' + percent + '%"></i></div>'
                         : '<b>' + item.total + '</b><span>en la cuadrilla</span>')
                     + '</div>'
                     + '<div class="db-actions"><span class="db-state s-' + item.state + '">' + STATE_LABEL[item.state] + '</span>'

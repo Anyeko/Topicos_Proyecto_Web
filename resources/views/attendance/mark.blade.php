@@ -1,4 +1,4 @@
-<x-guest-layout title="Marcación de asistencia | Sistema RSU">
+<x-guest-layout title="Marcación de asistencia">
     <x-authentication-card>
         <x-slot name="logo">
             <x-authentication-card-logo />

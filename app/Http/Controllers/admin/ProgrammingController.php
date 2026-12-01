@@ -284,14 +284,13 @@ class ProgrammingController extends Controller
 
     // ---- Programación masiva ------------------------------------------------------------------------------------
 
-    /** Todos los grupos activos, con su personal editable (solo el personal: los días, el turno y el vehículo son los del grupo). */
+    /** Todos los grupos activos, con su personal y su vehículo editables (los días y el turno son los del grupo). */
     public function massCreate()
     {
         return view('admin.programmings.mass', [
+            'vehicles' => Vehicle::where('status', Vehicle::STATUS_AVAILABLE)->orderBy('name')->get(),
             'groups' => StaffGroup::active()->with(['schedule', 'zone', 'vehicle', 'driver', 'assistants'])->orderBy('name')->get(),
             'schedules' => Schedule::orderBy('time_start')->get(),
-            'drivers' => $this->people(UserType::DRIVER),
-            'assistantsList' => $this->people(UserType::ASSISTANT),
         ]);
     }
 
@@ -654,7 +653,7 @@ class ProgrammingController extends Controller
                 'days' => $group->days,
                 'zone_id' => $group->zone_id,
                 'schedule_id' => $group->schedule_id,
-                'vehicle_id' => $group->vehicle_id,
+                'vehicle_id' => array_key_exists('vehicle_id', $crew) ? ((int) $crew['vehicle_id'] ?: null) : $group->vehicle_id,
                 'driver_id' => array_key_exists('driver_id', $crew) ? ((int) $crew['driver_id'] ?: null) : $group->driver_id,
                 'assistants' => array_key_exists('assistants', $crew)
                     ? array_values(array_filter(array_map('intval', (array) $crew['assistants'])))
@@ -711,6 +710,7 @@ class ProgrammingController extends Controller
                         'works' => $group->days_full_label,
                     ],
                     'crew' => [
+                        'vehicle' => ['id' => $input['vehicle_id'], 'errors' => $row['result']['vehicle'] ?? []],
                         'driver' => $input['driver_id'] ? ['id' => $input['driver_id'], 'errors' => $people[$input['driver_id']] ?? []] : null,
                         'assistants' => array_map(fn (int $id) => ['id' => $id, 'errors' => $people[$id] ?? []], $input['assistants']),
                     ],

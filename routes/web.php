@@ -6,6 +6,7 @@ use App\Http\Controllers\admin\AttendanceController;
 use App\Http\Controllers\admin\BrandModelController;
 use App\Http\Controllers\admin\ChangeController;
 use App\Http\Controllers\admin\ChangeReasonController;
+use App\Http\Controllers\admin\CommentController;
 use App\Http\Controllers\admin\ContractController;
 use App\Http\Controllers\admin\DashboardController;
 use App\Http\Controllers\admin\HolidayController;
@@ -123,6 +124,11 @@ Route::middleware([
         });
         Route::get('incidents/{incident}/photo', [IncidentController::class, 'photo'])->name('incidents.photo')->whereNumber('incident');
         Route::get('incidents', [IncidentController::class, 'index'])->name('incidents.index');
+
+        // Comentarios de los vecinos (desde la app): seguimiento por zona, sus fotos y el cambio de estado.
+        Route::get('comments', [CommentController::class, 'index'])->name('comments.index');
+        Route::get('comments/{comment}/images/{image}', [CommentController::class, 'image'])->name('comments.image')->whereNumber(['comment', 'image']);
+        Route::post('comments/{comment}/status', [CommentController::class, 'status'])->name('comments.status')->whereNumber('comment');
 
         Route::controller(ProgrammingController::class)->group(function () {
             Route::get('programmings/mass', 'massCreate')->name('programmings.mass');

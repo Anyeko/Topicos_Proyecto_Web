@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Sin permiso | Sistema RSU')
+@section('title', 'Sin permiso')
 
 @section('content')
     <div class="forbidden">

@@ -70,6 +70,19 @@ class CitizenApiTest extends ApiTestCase
         $this->assertSame($south->id, $citizen->fresh()->zone_id);
     }
 
+    public function test_the_zone_can_also_be_changed_with_post_because_the_iis_server_only_passes_get_head_and_post_to_php(): void
+    {
+        $group = $this->group();
+        $south = $this->zone('Zona Sur');
+        $citizen = $this->neighbor($group);
+
+        $this->asCitizen($citizen)->postJson('/api/v1/citizen/me', ['zone_id' => $south->id])
+            ->assertOk()->assertJsonPath('data.zone.name', 'Zona Sur');
+
+        $this->assertSame($south->id, $citizen->fresh()->zone_id);
+        $this->postJson('/api/v1/citizen/me', ['zone_id' => 99999])->assertStatus(422)->assertJsonValidationErrors('zone_id');
+    }
+
     public function test_the_zone_and_the_names_are_validated_when_changing_the_profile(): void
     {
         $group = $this->group();
@@ -205,20 +218,22 @@ class CitizenApiTest extends ApiTestCase
             ->assertJsonPath('data.zone.description', 'Comprende los sectores A, B, C y D')
             ->assertJsonCount(3, 'data.zone.polygon')
             ->assertJsonPath('data.vehicle.plate', $group->vehicle->plate)
-            ->assertJsonPath('data.driver.name', 'Juan Pérez')
-            ->assertJsonPath('data.assistants.0.name', 'Carlos López')
             ->assertJsonPath('data.schedule.start', '04:00');
     }
 
-    public function test_the_detail_gives_no_personal_data_of_the_crew_beyond_the_names(): void
+    public function test_the_detail_does_not_give_the_names_of_the_driver_or_the_assistants(): void
     {
         $group = $this->group();
+        $group->driver->update(['name' => 'Juan', 'lastname' => 'Pérez']);
+        $group->assistants->first()->update(['name' => 'Carlos', 'lastname' => 'López']);
         $programming = $this->programming($group, '2027-03-01');
 
-        $json = $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/programmings/{$programming->id}")->assertOk()->json('data');
+        $response = $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/programmings/{$programming->id}")->assertOk();
 
-        $this->assertSame(['name'], array_keys($json['driver']));
-        $this->assertSame(['name'], array_keys($json['assistants'][0]));
+        $this->assertArrayNotHasKey('driver', $response->json('data'));
+        $this->assertArrayNotHasKey('assistants', $response->json('data'));
+        $this->assertStringNotContainsString('Pérez', $response->getContent());
+        $this->assertStringNotContainsString('López', $response->getContent());
     }
 
     public function test_a_programming_of_another_zone_answers_as_if_it_did_not_exist(): void
@@ -234,23 +249,22 @@ class CitizenApiTest extends ApiTestCase
 
     // ---- Seguir el recorrido (en vivo o pasado) -------------------------------------------------------------------------------
 
-    public function test_a_running_tour_gives_its_route_and_the_last_position(): void
+    public function test_a_running_tour_gives_the_current_position_of_the_truck_and_never_its_route(): void
     {
         $group = $this->group();
         $tour = $this->tourOf($this->programming($group));
         $this->point($tour, -6.7590, -79.8440, '06:15:00');
         $this->point($tour, -6.7580, -79.8430, '06:20:00');
-        $last = $this->point($tour, -6.7570, -79.8420, '06:25:00');
+        $this->point($tour, -6.7570, -79.8420, '06:25:00');
 
-        $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk()
+        $response = $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk()
             ->assertJsonPath('data.id', $tour->id)
             ->assertJsonPath('data.state', 'running')
             ->assertJsonPath('data.zone.name', $group->zone->name)
             ->assertJsonCount(3, 'data.zone.polygon')
             ->assertJsonPath('data.vehicle.plate', $group->vehicle->plate)
-            ->assertJsonCount(3, 'data.points')
-            ->assertJsonPath('data.points.0.latitude', -6.759)
-            ->assertJsonPath('data.points.2.id', $last->id)
+            // Solo dónde está ahora: la ruta que hizo no se entrega (mil vecinos mirando el mismo camión saturarían el servidor).
+            ->assertJsonCount(0, 'data.points')
             ->assertJsonPath('data.position.latitude', -6.757)
             ->assertJsonPath('data.position.longitude', -79.842)
             ->assertJsonPath('data.has_more', false)
@@ -260,12 +274,49 @@ class CitizenApiTest extends ApiTestCase
             ->assertJsonPath('data.rating.count', 0)
             ->assertJsonPath('data.rating.average', null)
             ->assertJsonPath('data.rating.mine', null);
+
+        // Ni siquiera pidiendo «después del punto 0» (como la primera vez) se obtiene la ruta de uno en vivo.
+        $this->getJson("/api/v1/citizen/tours/{$tour->id}?after=0")->assertOk()->assertJsonCount(0, 'data.points');
+        $this->assertSame(['latitude', 'longitude', 'recorded_at', 'speed_kmh'], array_keys($response->json('data.position')));
     }
 
-    public function test_the_app_asks_only_for_the_new_points(): void
+    public function test_the_live_answer_is_shared_by_the_neighbors_for_a_few_seconds_without_touching_the_points(): void
     {
         $group = $this->group();
         $tour = $this->tourOf($this->programming($group));
+        $this->point($tour, -6.7590, -79.8440, '06:15:00');
+        $first = $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk()->json('data');
+
+        // Llega otro punto, pero otro vecino que pregunta enseguida recibe la misma respuesta, sin consultar los puntos otra vez.
+        $this->point($tour, -6.7570, -79.8420, '06:16:00');
+        \Illuminate\Support\Facades\DB::enableQueryLog();
+        $second = $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk()->json('data');
+        $queries = collect(\Illuminate\Support\Facades\DB::getQueryLog())->pluck('query')->filter(fn (string $sql) => str_contains($sql, 'tourpoints'));
+        \Illuminate\Support\Facades\DB::disableQueryLog();
+
+        $this->assertSame($first['position'], $second['position']);
+        $this->assertCount(0, $queries, 'Con la respuesta guardada no debe consultar los puntos.');
+
+        // Pasados los segundos de la caché ya se ve la posición nueva.
+        $this->travel(6)->seconds();
+        $this->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk()->assertJsonPath('data.position.latitude', -6.757);
+    }
+
+    public function test_a_live_answer_that_is_saved_is_never_given_to_a_neighbor_of_another_zone(): void
+    {
+        $mine = $this->group();
+        $tour = $this->tourOf($this->programming($mine));
+        $this->point($tour, -6.7590, -79.8440, '06:15:00');
+        $this->asCitizen($this->neighbor($mine))->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk();
+
+        $foreign = $this->neighbor($this->otherZoneGroup());
+        $this->asCitizen($foreign)->getJson("/api/v1/citizen/tours/{$tour->id}")->assertNotFound();
+    }
+
+    public function test_the_app_asks_only_for_the_new_points_of_a_finished_tour(): void
+    {
+        $group = $this->group();
+        $tour = $this->finishedTourOf($this->programming($group));
         $first = $this->point($tour, -6.7590, -79.8440, '06:15:00');
         $second = $this->point($tour, -6.7580, -79.8430, '06:20:00');
         $this->asCitizen($this->neighbor($group));
@@ -337,15 +388,20 @@ class CitizenApiTest extends ApiTestCase
             ->assertJsonPath('data.elapsed_s', 7 * 3600 + 50 * 60);
     }
 
-    public function test_the_tour_gives_only_the_names_of_the_crew(): void
+    public function test_the_tour_does_not_give_the_names_of_the_crew(): void
     {
         $group = $this->group();
+        $group->driver->update(['name' => 'Juan', 'lastname' => 'Pérez']);
+        $group->assistants->first()->update(['name' => 'Carlos', 'lastname' => 'López']);
         $tour = $this->tourOf($this->programming($group));
 
-        $json = $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk()->json('data');
+        $response = $this->asCitizen($this->neighbor($group))->getJson("/api/v1/citizen/tours/{$tour->id}")->assertOk();
+        $json = $response->json('data');
 
-        $this->assertSame(['name'], array_keys($json['driver']));
-        $this->assertSame(['name'], array_keys($json['assistants'][0]));
+        $this->assertArrayNotHasKey('driver', $json);
+        $this->assertArrayNotHasKey('assistants', $json);
+        $this->assertStringNotContainsString('Pérez', $response->getContent());
+        $this->assertStringNotContainsString('López', $response->getContent());
         // No se ve la observación del conductor ni sus incidencias: eso es de la municipalidad.
         $this->assertArrayNotHasKey('observation', $json);
         $this->assertArrayNotHasKey('incidents', $json);

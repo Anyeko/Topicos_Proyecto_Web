@@ -76,9 +76,9 @@ class TourPointsTest extends ApiTestCase
     // ---- Solo se guarda lo que cambia de lugar ---------------------------------------------------------------------------
 
     /** Un punto a «$meters» metros al norte de la posición de partida, «$second» segundos después de las 11:00 UTC. */
-    private function at(float $meters, int $second): array
+    private function at(float $meters, int $second, array $overrides = []): array
     {
-        return $this->point($second, ['latitude' => -6.7835 + $meters / 111_320]);
+        return $this->point($second, ['latitude' => -6.7835 + $meters / 111_320] + $overrides);
     }
 
     public function test_a_vehicle_that_stays_in_the_same_place_is_stored_only_once(): void
@@ -126,8 +126,53 @@ class TourPointsTest extends ApiTestCase
 
         // Dos metros por lectura: cada una se compara con el último punto GUARDADO, no con la lectura anterior. Si se comparara con la
         // anterior, un camión que avanza despacio no se registraría nunca.
-        $this->send($tour, [$this->at(0, 0), $this->at(2, 5), $this->at(4, 10), $this->at(6, 15), $this->at(8, 20)])
-            ->assertCreated()->assertExactJson(['stored' => 3]);
+        $withoutAccuracy = ['accuracy' => null, 'speed' => null];
+        $this->send($tour, [
+            $this->at(0, 0, $withoutAccuracy), $this->at(2, 5, $withoutAccuracy), $this->at(4, 10, $withoutAccuracy),
+            $this->at(6, 15, $withoutAccuracy), $this->at(8, 20, $withoutAccuracy),
+        ])->assertCreated()->assertExactJson(['stored' => 3]);
+    }
+
+    public function test_the_gps_noise_of_a_stopped_vehicle_is_not_stored_when_the_reading_declares_a_large_error(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+        $noisy = ['accuracy' => 8.0, 'speed' => null];
+
+        // Umbral con 8 m de error: 2,5 × 8 = 20 m. Lecturas que «caminan» 4, 9, 14 y 19 m no son movimiento; una a 25 m sí.
+        $this->send($tour, [
+            $this->at(0, 0, $noisy), $this->at(4, 5, $noisy), $this->at(9, 10, $noisy), $this->at(14, 15, $noisy), $this->at(19, 20, $noisy),
+            $this->at(25, 25, $noisy),
+        ])->assertCreated()->assertExactJson(['stored' => 2]);
+    }
+
+    public function test_a_reading_that_reports_the_vehicle_stopped_is_ignored_unless_the_position_jumps_far(): void
+    {
+        [$tour, $driver] = $this->runningTour();
+        $this->asDriver($driver);
+        $stopped = ['accuracy' => null, 'speed' => 0.2];
+
+        // Sin precisión el umbral es 3 m: 10 m lo supera, pero la velocidad (0,2 m/s) dice que está parado y se descarta. Un salto de
+        // 60 m (más de 50 m) no es ruido y se guarda aunque diga que está parado.
+        $this->send($tour, [
+            $this->at(0, 0, $stopped), $this->at(10, 5, $stopped), $this->at(18, 10, $stopped), $this->at(60, 15, $stopped),
+        ])->assertCreated()->assertExactJson(['stored' => 2]);
+
+        $this->assertEqualsWithDelta([0, 60], $tour->points()->get()->map(fn (TourPoint $p) => round(($p->latitude + 6.7835) * 111_320))->all(), 0.001);
+    }
+
+    public function test_the_threshold_grows_with_the_error_but_has_a_ceiling(): void
+    {
+        $this->assertEqualsWithDelta(3.0, \App\Support\RouteMetrics::threshold([]), 0.0001);
+        $this->assertEqualsWithDelta(3.0, \App\Support\RouteMetrics::threshold(['accuracy' => 1.0]), 0.0001);
+        $this->assertEqualsWithDelta(12.5, \App\Support\RouteMetrics::threshold(['accuracy' => 5.0]), 0.0001);
+        $this->assertEqualsWithDelta(30.0, \App\Support\RouteMetrics::threshold(['accuracy' => 100.0]), 0.0001);
+
+        $this->assertFalse(\App\Support\RouteMetrics::hasMoved(29.0, ['accuracy' => 100.0]));
+        $this->assertTrue(\App\Support\RouteMetrics::hasMoved(31.0, ['accuracy' => 100.0]));
+        $this->assertTrue(\App\Support\RouteMetrics::hasMoved(10.0, ['speed' => null]));
+        $this->assertTrue(\App\Support\RouteMetrics::hasMoved(10.0, ['speed' => 3.0]));
+        $this->assertFalse(\App\Support\RouteMetrics::hasMoved(10.0, ['speed' => 0.1]));
     }
 
     public function test_resending_a_batch_with_points_that_were_skipped_stores_nothing_new(): void
@@ -209,6 +254,7 @@ class TourPointsTest extends ApiTestCase
         $points = fn (int $count) => array_map(
             fn (int $i) => $this->point(0, [
                 'latitude' => -6.7835 + $i * 0.0001, // cada uno a unos 11 m del anterior
+                'accuracy' => null, // sin error declarado el umbral es de 3 m: todos cuentan como movimiento
                 'recorded_at' => now()->subSeconds($i)->utc()->format('Y-m-d\TH:i:s\Z'),
             ]),
             range(1, $count),
