@@ -1,0 +1,113 @@
+# WALL-E (sistema RSU) - despliegue en un servidor propio (droplet de DigitalOcean).
+# Tres servicios: db (MySQL), app (PHP-FPM + Laravel) y web (Nginx). A diferencia de docker-compose.yml (la demostración local):
+#   - NO hay contraseñas de demostración: todo sale del archivo .env de esta carpeta (si falta algo, Compose avisa y no arranca).
+#   - NO hay phpMyAdmin ni puerto de base de datos abierto a internet.
+#   - La clave de la cuenta de servicio de Firebase se MONTA desde ./secrets/fcm.json (nunca va dentro de la imagen, que es pública).
+#
+# Uso (en la carpeta del servidor, con el .env y secrets/fcm.json ya creados):   docker compose up -d
+# Pasos completos: docs/docker/DESPLIEGUE_DROPLET.md
+
+name: wall-e
+
+x-app-env: &app-env
+  APP_NAME: ${RSU_APP_NAME:-WALL-E}
+  APP_ENV: production
+  APP_DEBUG: "false"
+  APP_URL: ${RSU_APP_URL:?Falta RSU_APP_URL en el archivo .env}
+  APP_KEY: ${RSU_APP_KEY:?Falta RSU_APP_KEY en el archivo .env}
+  APP_LOCALE: es
+  APP_FALLBACK_LOCALE: es
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: warning
+  DB_CONNECTION: mysql
+  DB_HOST: db
+  DB_PORT: "3306"
+  DB_DATABASE: rsu_reciclaje
+  DB_USERNAME: rsu
+  DB_PASSWORD: ${RSU_DB_PASSWORD:?Falta RSU_DB_PASSWORD en el archivo .env}
+  SESSION_DRIVER: database
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  ADMIN_EMAIL: ${RSU_ADMIN_EMAIL:?Falta RSU_ADMIN_EMAIL en el archivo .env}
+  ADMIN_PASSWORD: ${RSU_ADMIN_PASSWORD:?Falta RSU_ADMIN_PASSWORD en el archivo .env}
+  SEED_DEMO_DATA: ${RSU_SEED_DEMO_DATA:-true}
+  # Delante de la aplicación hay un proxy (Nginx y, con HTTPS, el Caddy del servidor): se le cree la cabecera X-Forwarded-Proto.
+  TRUSTED_PROXIES: "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+  # Notificaciones push (Firebase): el archivo se monta desde ./secrets/fcm.json (ver «volumes» del servicio app).
+  FCM_CREDENTIALS: /run/secrets/fcm.json
+  # Una prueba hecha desde otro entorno no debe avisar a los vecinos reales: aquí el tema de la zona va sin prefijo.
+  FCM_TOPIC_PREFIX: ""
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: walle-db
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${RSU_DB_ROOT_PASSWORD:?Falta RSU_DB_ROOT_PASSWORD en el archivo .env}
+      MYSQL_DATABASE: rsu_reciclaje
+      MYSQL_USER: rsu
+      MYSQL_PASSWORD: ${RSU_DB_PASSWORD:?Falta RSU_DB_PASSWORD en el archivo .env}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - walle_net
+
+  app:
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-app:${RSU_IMAGE_TAG:-1.2}
+    container_name: walle-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+    volumes:
+      - app_storage:/var/www/html/storage
+      - ./secrets/fcm.json:/run/secrets/fcm.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks:
+      - walle_net
+
+  web:
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-web:${RSU_IMAGE_TAG:-1.2}
+    container_name: walle-web
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      # Puerto de acceso directo (http://IP:8080). Con el dominio y HTTPS del Caddy se puede quitar y dejar solo la red de abajo.
+      - "${RSU_WEB_PORT:-8080}:80"
+    volumes:
+      - app_storage:/var/www/storage:ro
+    networks:
+      walle_net: {}
+      # HTTPS (etapa 2): el Caddy del otro proyecto del servidor llega a este Nginx por su red, con el nombre «walle-web».
+      # Solo el servicio web se une a esa red; la aplicación y la base de datos de WALL-E quedan fuera de ella.
+      caddy_net:
+        aliases:
+          - walle-web
+
+volumes:
+  db_data:
+  app_storage:
+
+networks:
+  walle_net:
+    driver: bridge
+  caddy_net:
+    external: true
+    name: ${RSU_CADDY_NETWORK:-criticahistory_interna}

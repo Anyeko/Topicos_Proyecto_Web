@@ -1,4 +1,4 @@
-# Sistema RSU - despliegue con Docker Compose.
+# WALL-E (Sistema RSU) - despliegue con Docker Compose (demostración local).
 # Cuatro servicios, cuatro imágenes distintas:
 #   db         -> mysql:8.0            (base de datos, imagen oficial)
 #   app        -> rsu-app              (PHP-FPM + Laravel, imagen propia)
@@ -10,7 +10,7 @@
 name: rsu-reciclaje
 
 x-app-env: &app-env
-  APP_NAME: "RSU Reciclaje"
+  APP_NAME: ${RSU_APP_NAME:-WALL-E}
   APP_ENV: production
   APP_DEBUG: "false"
   APP_URL: ${RSU_APP_URL:-http://localhost:8080}
@@ -55,7 +55,7 @@ services:
       - rsu_net
 
   app:
-    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-app:1.0
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-app:${RSU_IMAGE_TAG:-1.2}
     container_name: rsu-app
     restart: unless-stopped
     depends_on:
@@ -75,7 +75,7 @@ services:
       - rsu_net
 
   web:
-    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-web:1.0
+    image: ${DOCKERHUB_USER:-alonsoluque}/rsu-web:${RSU_IMAGE_TAG:-1.2}
     container_name: rsu-web
     restart: unless-stopped
     depends_on:
